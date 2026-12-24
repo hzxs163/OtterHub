@@ -1,7 +1,15 @@
 "use client";
 
 import * as React from "react";
-import { Filter, Heart, Tag, Calendar as CalendarIcon, X, AlertTriangle, Lock } from "lucide-react";
+import {
+  Filter,
+  Heart,
+  Tag,
+  Calendar as CalendarIcon,
+  X,
+  AlertTriangle,
+  Lock,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Popover,
@@ -10,7 +18,7 @@ import {
 } from "@/components/ui/popover";
 import { Badge } from "@/components/ui/badge";
 import { Calendar } from "@/components/ui/calendar";
-import { useFileQueryStore } from "@/stores/file"
+import { useFileQueryStore, useAvailableCustomTags } from "@/stores/file";
 import { cn, TAG_CONFIG } from "@/lib/utils";
 import { DateRange } from "react-day-picker";
 import { FileTag } from "@shared/types";
@@ -23,20 +31,32 @@ export function FilterDropdown() {
   const {
     filterLiked,
     filterTags,
+    filterCustomTags,
     filterDateRange,
     setFilterLiked,
     setFilterTags,
+    setFilterCustomTags,
     setFilterDateRange,
-    resetFilters
+    resetFilters,
   } = useFileQueryStore();
-  
+
   const availableTags = Object.values(FileTag);
+  const availableCustomTags = useAvailableCustomTags();
 
   const activeFiltersCount = [
     filterLiked,
     filterTags.length > 0,
+    filterCustomTags.length > 0,
     filterDateRange.start || filterDateRange.end,
   ].filter(Boolean).length;
+
+  const toggleCustomTag = (tag: string) => {
+    if (filterCustomTags.includes(tag)) {
+      setFilterCustomTags(filterCustomTags.filter((t) => t !== tag));
+    } else {
+      setFilterCustomTags([...filterCustomTags, tag]);
+    }
+  };
 
   const toggleTag = (tag: FileTag) => {
     if (filterTags.includes(tag)) {
@@ -51,8 +71,12 @@ export function FilterDropdown() {
   };
 
   const handleDateSelect = (range: DateRange | undefined) => {
-    const start = range?.from ? new Date(range.from).setHours(0, 0, 0, 0) : undefined;
-    const end = range?.to ? new Date(range.to).setHours(23, 59, 59, 999) : undefined;
+    const start = range?.from
+      ? new Date(range.from).setHours(0, 0, 0, 0)
+      : undefined;
+    const end = range?.to
+      ? new Date(range.to).setHours(23, 59, 59, 999)
+      : undefined;
 
     setFilterDateRange({
       start,
@@ -73,7 +97,11 @@ export function FilterDropdown() {
 
     switch (type) {
       case "today":
-        start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).setHours(0, 0, 0, 0);
+        start = new Date(
+          now.getFullYear(),
+          now.getMonth(),
+          now.getDate()
+        ).setHours(0, 0, 0, 0);
         break;
       case "7d":
         start = new Date(now.setDate(now.getDate() - 6)).setHours(0, 0, 0, 0);
@@ -82,7 +110,12 @@ export function FilterDropdown() {
         start = new Date(now.setDate(now.getDate() - 29)).setHours(0, 0, 0, 0);
         break;
       case "month":
-        start = new Date(now.getFullYear(), now.getMonth(), 1).setHours(0, 0, 0, 0);
+        start = new Date(now.getFullYear(), now.getMonth(), 1).setHours(
+          0,
+          0,
+          0,
+          0
+        );
         break;
     }
 
@@ -90,22 +123,41 @@ export function FilterDropdown() {
   };
 
   // 判断当前选中的快捷时间选项
-  const getActiveQuickDate = (): "today" | "7d" | "30d" | "month" | "custom" | null => {
+  const getActiveQuickDate = ():
+    | "today"
+    | "7d"
+    | "30d"
+    | "month"
+    | "custom"
+    | null => {
     if (!filterDateRange.start || !filterDateRange.end) return null;
-    
+
     const now = new Date();
     const end = new Date(now).setHours(23, 59, 59, 999);
     const start = filterDateRange.start;
-    
+
     // 今天的开始时间
-    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).setHours(0, 0, 0, 0);
+    const todayStart = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate()
+    ).setHours(0, 0, 0, 0);
     // 7天前的开始时间
-    const sevenDaysAgo = new Date(new Date().setDate(now.getDate() - 6)).setHours(0, 0, 0, 0);
+    const sevenDaysAgo = new Date(
+      new Date().setDate(now.getDate() - 6)
+    ).setHours(0, 0, 0, 0);
     // 30天前的开始时间
-    const thirtyDaysAgo = new Date(new Date().setDate(now.getDate() - 29)).setHours(0, 0, 0, 0);
+    const thirtyDaysAgo = new Date(
+      new Date().setDate(now.getDate() - 29)
+    ).setHours(0, 0, 0, 0);
     // 本月开始时间
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).setHours(0, 0, 0, 0);
-    
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).setHours(
+      0,
+      0,
+      0,
+      0
+    );
+
     if (start === todayStart && filterDateRange.end === end) return "today";
     if (start === sevenDaysAgo && filterDateRange.end === end) return "7d";
     if (start === thirtyDaysAgo && filterDateRange.end === end) return "30d";
@@ -146,14 +198,20 @@ export function FilterDropdown() {
             <Filter className="h-4 w-4" />
             <span className="hidden sm:inline">筛选</span>
             {activeFiltersCount > 0 && (
-              <Badge variant="secondary" className="ml-1 h-5 px-1 min-w-5 justify-center bg-primary/20 text-primary border-none">
+              <Badge
+                variant="secondary"
+                className="ml-1 h-5 px-1 min-w-5 justify-center bg-primary/20 text-primary border-none"
+              >
                 {activeFiltersCount}
               </Badge>
             )}
           </Button>
         </div>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-80 p-0 overflow-hidden bg-popover border-glass-border shadow-xl text-foreground">
+      <PopoverContent
+        align="end"
+        className="w-80 p-0 overflow-hidden bg-popover border-glass-border shadow-xl text-foreground"
+      >
         <div className="p-4 space-y-5">
           <div className="flex items-center justify-between">
             <h4 className="text-xs font-medium text-foreground/70 uppercase tracking-wider">
@@ -184,12 +242,14 @@ export function FilterDropdown() {
               onClick={() => setFilterLiked(!filterLiked)}
               className={cn(
                 "w-full justify-start gap-2 h-9 text-xs transition-all",
-                filterLiked 
-                  ? "bg-primary text-primary-foreground shadow-sm" 
+                filterLiked
+                  ? "bg-primary text-primary-foreground shadow-sm"
                   : "bg-transparent border-glass-border hover:border-primary/50"
               )}
             >
-              <Heart className={cn("h-3.5 w-3.5", filterLiked && "fill-current")} />
+              <Heart
+                className={cn("h-3.5 w-3.5", filterLiked && "fill-current")}
+              />
               <span>只看收藏内容</span>
             </Button>
           </div>
@@ -222,7 +282,9 @@ export function FilterDropdown() {
                       )}
                       onClick={() => toggleTag(tag)}
                     >
-                      {tag === FileTag.NSFW && <AlertTriangle className="h-3 w-3" />}
+                      {tag === FileTag.NSFW && (
+                        <AlertTriangle className="h-3 w-3" />
+                      )}
                       {tag === FileTag.Private && <Lock className="h-3 w-3" />}
                       {config?.label || tag}
                     </Badge>
@@ -239,7 +301,7 @@ export function FilterDropdown() {
                 <CalendarIcon className="h-3 w-3" />
                 <span>上传时间</span>
               </div>
-              
+
               <Popover>
                 <PopoverTrigger asChild>
                   <Button
@@ -271,7 +333,7 @@ export function FilterDropdown() {
                 </PopoverContent>
               </Popover>
             </div>
-            
+
             <div className="grid grid-cols-2 gap-2">
               <Button
                 variant={activeQuickDate === "today" ? "default" : "outline"}
