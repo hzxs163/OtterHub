@@ -50,19 +50,19 @@ export function FilterDropdown() {
     filterDateRange.start || filterDateRange.end,
   ].filter(Boolean).length;
 
-  const toggleCustomTag = (tag: string) => {
-    if (filterCustomTags.includes(tag)) {
-      setFilterCustomTags(filterCustomTags.filter((t) => t !== tag));
-    } else {
-      setFilterCustomTags([...filterCustomTags, tag]);
-    }
-  };
-
   const toggleTag = (tag: FileTag) => {
     if (filterTags.includes(tag)) {
       setFilterTags(filterTags.filter((t) => t !== tag));
     } else {
       setFilterTags([...filterTags, tag]);
+    }
+  };
+
+  const toggleCustomTag = (tag: string) => {
+    if (filterCustomTags.includes(tag)) {
+      setFilterCustomTags(filterCustomTags.filter((t) => t !== tag));
+    } else {
+      setFilterCustomTags([...filterCustomTags, tag]);
     }
   };
 
@@ -287,6 +287,37 @@ export function FilterDropdown() {
                       )}
                       {tag === FileTag.Private && <Lock className="h-3 w-3" />}
                       {config?.label || tag}
+                    </Badge>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* 自定义标签 */}
+          {availableCustomTags.length > 0 && (
+            <div className="space-y-2.5">
+              <div className="text-[11px] text-foreground/50 flex items-center gap-1.5 px-0.5">
+                <Tag className="h-3 w-3" />
+                <span>自定义标签</span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {availableCustomTags.map((tag) => {
+                  const isSelected = filterCustomTags.includes(tag);
+                  return (
+                    <Badge
+                      key={tag}
+                      variant="outline"
+                      className={cn(
+                        "cursor-pointer px-2 py-1 text-[10px] transition-all duration-200 flex items-center gap-1",
+                        isSelected
+                          ? "bg-primary/20 text-primary border-primary/50 shadow-sm"
+                          : "bg-transparent text-foreground/50 border-glass-border hover:border-foreground/30 hover:text-foreground/70"
+                      )}
+                      onClick={() => toggleCustomTag(tag)}
+                    >
+                      <Tag className="h-3 w-3" />
+                      {tag}
                     </Badge>
                   );
                 })}
