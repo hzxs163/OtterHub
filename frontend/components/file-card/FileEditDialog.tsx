@@ -14,6 +14,7 @@ import {
 import { compressImageFromUrl } from "@/lib/utils/file";
 import { Label } from "@radix-ui/react-dropdown-menu";
 import { TagSelector } from "@/components/TagSelector";
+import { useAvailableCustomTags } from "@/stores/file";
 import {
   Dialog,
   DialogContent,
@@ -49,6 +50,8 @@ export function FileEditDialog({
   const [desc, setDesc] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+
+  const availableCustomTags = useAvailableCustomTags();
 
   // 计算完整文件名长度
   const fullFileNameLength = baseName.length + extension.length;
@@ -212,6 +215,7 @@ export function FileEditDialog({
               onCustomTagsChange={setCustomTags}
               disabled={isSubmitting}
               placeholder="暂无标签，点击下方按钮添加..."
+              availableCustomTags={availableCustomTags}
             />
           </div>
 

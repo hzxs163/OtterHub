@@ -20,6 +20,7 @@ interface TagSelectorProps {
   onCustomTagsChange?: (tags: string[]) => void;
   disabled?: boolean;
   placeholder?: string;
+  availableCustomTags?: string[];
 }
 
 export function TagSelector({
@@ -29,12 +30,18 @@ export function TagSelector({
   onCustomTagsChange,
   disabled = false,
   placeholder = "添加标签...",
+  availableCustomTags = [],
 }: TagSelectorProps) {
   const [inputValue, setInputValue] = useState("");
 
   // 获取可添加的标签（已添加的不再显示）
   const availableTags = Object.values(FileTag).filter(
     (tag) => !tags.includes(tag)
+  );
+
+  // 获取可添加的自定义标签（已添加的不再显示）
+  const availableCustom = availableCustomTags.filter(
+    (tag) => !customTags.includes(tag)
   );
 
   // 添加标签
@@ -105,63 +112,84 @@ export function TagSelector({
         )}
 
         {/* 独立的 Dropdown Trigger */}
-        {!disabled && availableTags.length > 0 && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-sm text-foreground/70 hover:bg-secondary/50 transition-colors"
-              >
-                <Plus className="h-4 w-4" />
-                {tags.length === 0 && customTags.length === 0 && placeholder}
-              </button>
-            </DropdownMenuTrigger>
+        {!disabled &&
+          (availableTags.length > 0 || availableCustom.length > 0) && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-sm text-foreground/70 hover:bg-secondary/50 transition-colors"
+                >
+                  <Plus className="h-4 w-4" />
+                  {tags.length === 0 && customTags.length === 0 && placeholder}
+                </button>
+              </DropdownMenuTrigger>
 
-            <DropdownMenuContent
-              align="start"
-              className="bg-popover border-glass-border min-w-50"
-            >
-              {availableTags.map((tag) => {
-                const config = TAG_CONFIG[tag];
-                return (
+              <DropdownMenuContent
+                align="start"
+                className="bg-popover border-glass-border min-w-50"
+              >
+                {/* 内置标签 */}
+                {availableTags.map((tag) => {
+                  const config = TAG_CONFIG[tag];
+                  return (
+                    <DropdownMenuItem
+                      key={tag}
+                      onClick={() => handleAddTag(tag)}
+                      className="text-foreground hover:bg-secondary/50 focus:bg-secondary/50 cursor-pointer"
+                    >
+                      <div className="flex items-center justify-between w-full">
+                        <div className="flex items-center gap-2">
+                          <Tag
+                            className={cn(
+                              "h-4 w-4",
+                              config?.textColor || "text-foreground/60"
+                            )}
+                          />
+                          <span
+                            className={cn(
+                              "text-foreground",
+                              config?.textColor || "text-foreground/60"
+                            )}
+                          >
+                            {config?.label || tag}
+                          </span>
+                        </div>
+                        <span
+                          className={cn(
+                            "text-xs px-2 py-0.5 rounded",
+                            config?.bgColor || "bg-secondary/30",
+                            config?.textColor || "text-foreground/60"
+                          )}
+                        >
+                          {config?.description || ""}
+                        </span>
+                      </div>
+                    </DropdownMenuItem>
+                  );
+                })}
+
+                {/* 自定义标签（之前用过的） */}
+                {availableCustom.map((tag) => (
                   <DropdownMenuItem
                     key={tag}
-                    onClick={() => handleAddTag(tag)}
+                    onClick={() => handleAddCustomTag(tag)}
                     className="text-foreground hover:bg-secondary/50 focus:bg-secondary/50 cursor-pointer"
                   >
                     <div className="flex items-center justify-between w-full">
                       <div className="flex items-center gap-2">
-                        <Tag
-                          className={cn(
-                            "h-4 w-4",
-                            config?.textColor || "text-foreground/60"
-                          )}
-                        />
-                        <span
-                          className={cn(
-                            "text-foreground",
-                            config?.textColor || "text-foreground/60"
-                          )}
-                        >
-                          {config?.label || tag}
-                        </span>
+                        <Tag className="h-4 w-4 text-primary" />
+                        <span className="text-foreground">{tag}</span>
                       </div>
-                      <span
-                        className={cn(
-                          "text-xs px-2 py-0.5 rounded",
-                          config?.bgColor || "bg-secondary/30",
-                          config?.textColor || "text-foreground/60"
-                        )}
-                      >
-                        {config?.description || ""}
+                      <span className="text-xs px-2 py-0.5 rounded bg-primary/10 text-primary">
+                        自定义
                       </span>
                     </div>
                   </DropdownMenuItem>
-                );
-              })}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
       </div>
     </div>
   );

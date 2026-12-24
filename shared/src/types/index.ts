@@ -55,6 +55,19 @@ export type FileMetadata = {
 export enum FileTag {
   NSFW = "nsfw", // 非安全内容
   Private = "private", // 私有文件, 不允许其他人通过url直接访问到
+  Audio = "audio", // 音频
+  Video = "video", // 视频
+  Software = "软件", // 软件
+  Novel = "小说", // 小说
+  MusicSource = "音乐源", // 音乐源
+  VideoSource = "视频源", // 视频源
+  Config = "配置文件", // 配置文件
+  Code = "code", // 代码
+  Reference = "reference", // 参考资料
+  Tutorial = "tutorial", // 教程
+  Work = "work", // 工作
+  Image = "image", // 图片
+  R18 = "r18", // R18
 }
 
 export type UploadTagsInput = FileTag[];
@@ -147,7 +160,7 @@ export interface BundleShareData {
 // 分享数据联合类型
 export type ShareData = SingleShareData | BundleShareData;
 
-// === 分享列表项类型（API /list 返回给前端） ===
+// 打包分享列表项类型（API /list 返回给前端）
 export type ShareListItem = {
   token: string;
 } & (
