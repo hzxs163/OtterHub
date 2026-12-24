@@ -15,6 +15,7 @@ export interface SettingsSnapshot {
   nsfwDetection: boolean;
   imageLoadMode: ImageLoadMode;
   defaultUploadTags: FileTag[];
+  defaultCustomTags: string[];
   enableImageAnalysis: boolean;
 }
 
@@ -24,6 +25,7 @@ interface GeneralStoreState {
   nsfwDetection: boolean;
   imageLoadMode: ImageLoadMode;
   defaultUploadTags: FileTag[];
+  defaultCustomTags: string[];
   enableImageAnalysis: boolean;
   telegramWebhookInfo: TelegramWebhookInfo | null;
 
@@ -32,6 +34,7 @@ interface GeneralStoreState {
   setNsfwDetection: (enabled: boolean) => void;
   setImageLoadMode: (mode: ImageLoadMode) => void;
   setDefaultUploadTags: (tags: FileTag[]) => void;
+  setDefaultCustomTags: (tags: string[]) => void;
   setEnableImageAnalysis: (enabled: boolean) => void;
   setTelegramWebhookInfo: (info: TelegramWebhookInfo | null) => void;
 
@@ -49,6 +52,7 @@ export const useGeneralSettingsStore = create<GeneralStoreState>()(
       nsfwDetection: true,
       imageLoadMode: ImageLoadMode.DataSaver,
       defaultUploadTags: [],
+      defaultCustomTags: [],
       enableImageAnalysis: true,
       telegramWebhookInfo: null,
 
@@ -58,6 +62,7 @@ export const useGeneralSettingsStore = create<GeneralStoreState>()(
       setNsfwDetection: (enabled) => set({ nsfwDetection: enabled }),
       setImageLoadMode: (mode) => set({ imageLoadMode: mode }),
       setDefaultUploadTags: (tags) => set({ defaultUploadTags: tags }),
+      setDefaultCustomTags: (tags) => set({ defaultCustomTags: tags }),
       setEnableImageAnalysis: (enabled) =>
         set({ enableImageAnalysis: enabled }),
       setTelegramWebhookInfo: (info) => set({ telegramWebhookInfo: info }),
@@ -72,6 +77,7 @@ export const useGeneralSettingsStore = create<GeneralStoreState>()(
               nsfwDetection: settings.nsfwDetection,
               imageLoadMode: settings.imageLoadMode,
               defaultUploadTags: settings.defaultUploadTags || [],
+              defaultCustomTags: settings.defaultCustomTags || [],
               enableImageAnalysis: settings.enableImageAnalysis !== false,
             });
             toast.success("已从云端恢复数据");
@@ -88,6 +94,7 @@ export const useGeneralSettingsStore = create<GeneralStoreState>()(
           nsfwDetection,
           imageLoadMode,
           defaultUploadTags,
+          defaultCustomTags,
           enableImageAnalysis,
         } = get();
         try {
@@ -97,6 +104,7 @@ export const useGeneralSettingsStore = create<GeneralStoreState>()(
             nsfwDetection,
             imageLoadMode,
             defaultUploadTags,
+            defaultCustomTags,
             enableImageAnalysis,
           });
           if (!options?.silent) {
@@ -116,6 +124,7 @@ export const useGeneralSettingsStore = create<GeneralStoreState>()(
           nsfwDetection,
           imageLoadMode,
           defaultUploadTags,
+          defaultCustomTags,
           enableImageAnalysis,
         } = get();
         return {
@@ -124,6 +133,7 @@ export const useGeneralSettingsStore = create<GeneralStoreState>()(
           nsfwDetection,
           imageLoadMode,
           defaultUploadTags: [...defaultUploadTags],
+          defaultCustomTags: [...defaultCustomTags],
           enableImageAnalysis,
         };
       },
@@ -137,6 +147,8 @@ export const useGeneralSettingsStore = create<GeneralStoreState>()(
           current.nsfwDetection !== snapshot.nsfwDetection ||
           current.imageLoadMode !== snapshot.imageLoadMode ||
           current.enableImageAnalysis !== snapshot.enableImageAnalysis ||
+          JSON.stringify([...current.defaultCustomTags].sort()) !==
+            JSON.stringify([...snapshot.defaultCustomTags].sort()) ||
           JSON.stringify([...current.defaultUploadTags].sort()) !==
             JSON.stringify([...snapshot.defaultUploadTags].sort())
         );
@@ -150,6 +162,7 @@ export const useGeneralSettingsStore = create<GeneralStoreState>()(
         nsfwDetection: state.nsfwDetection,
         imageLoadMode: state.imageLoadMode,
         defaultUploadTags: state.defaultUploadTags,
+        defaultCustomTags: state.defaultCustomTags,
         enableImageAnalysis: state.enableImageAnalysis,
       }),
     }

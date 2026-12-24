@@ -11,20 +11,27 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useState } from "react";
 
 interface TagSelectorProps {
   tags: FileTag[];
-  onChange: (tags: FileTag[]) => void;
+  customTags?: string[];
+  onTagsChange: (tags: FileTag[]) => void;
+  onCustomTagsChange?: (tags: string[]) => void;
   disabled?: boolean;
   placeholder?: string;
 }
 
 export function TagSelector({
   tags,
-  onChange,
+  customTags = [],
+  onTagsChange,
+  onCustomTagsChange,
   disabled = false,
   placeholder = "添加标签...",
 }: TagSelectorProps) {
+  const [inputValue, setInputValue] = useState("");
+
   // 获取可添加的标签（已添加的不再显示）
   const availableTags = Object.values(FileTag).filter(
     (tag) => !tags.includes(tag)
@@ -33,13 +40,27 @@ export function TagSelector({
   // 添加标签
   const handleAddTag = (tag: FileTag) => {
     if (!tags.includes(tag)) {
-      onChange([...tags, tag]);
+      onTagsChange([...tags, tag]);
     }
   };
 
   // 移除标签
   const handleRemoveTag = (tagToRemove: FileTag) => {
-    onChange(tags.filter((tag) => tag !== tagToRemove));
+    onTagsChange(tags.filter((tag) => tag !== tagToRemove));
+  };
+
+  // 添加自定义标签
+  const handleAddCustomTag = (value: string) => {
+    const trimmed = value.trim();
+    if (!trimmed) return;
+    if (customTags.includes(trimmed)) return;
+    onCustomTagsChange?.([...customTags, trimmed]);
+    setInputValue("");
+  };
+
+  // 移除自定义标签
+  const handleRemoveCustomTag = (tagToRemove: string) => {
+    onCustomTagsChange?.(customTags.filter((tag) => tag !== tagToRemove));
   };
 
   return (
@@ -54,6 +75,35 @@ export function TagSelector({
           />
         ))}
 
+        {/* 自定义标签：纯展示 + 删除 */}
+        {customTags.map((tag) => (
+          <FileTagBadge
+            key={tag}
+            tag={tag}
+            onRemove={() => handleRemoveCustomTag(tag)}
+          />
+        ))}
+
+        {/* 自定义标签输入 */}
+        {!disabled && (
+          <div className="flex items-center gap-1">
+            <input
+              type="text"
+              value={inputValue}
+              onChange={(e) => setInputValue(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && inputValue.trim()) {
+                  handleAddCustomTag(inputValue);
+                  e.preventDefault();
+                }
+              }}
+              placeholder="输入自定义标签..."
+              className="flex-1 min-w-20 px-2 py-1 text-sm bg-transparent border-0 outline-none text-foreground placeholder:text-foreground/50"
+              disabled={disabled}
+            />
+          </div>
+        )}
+
         {/* 独立的 Dropdown Trigger */}
         {!disabled && availableTags.length > 0 && (
           <DropdownMenu>
@@ -63,7 +113,7 @@ export function TagSelector({
                 className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-sm text-foreground/70 hover:bg-secondary/50 transition-colors"
               >
                 <Plus className="h-4 w-4" />
-                {tags.length === 0 && placeholder}
+                {tags.length === 0 && customTags.length === 0 && placeholder}
               </button>
             </DropdownMenuTrigger>
 

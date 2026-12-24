@@ -390,67 +390,74 @@ export function GeneralTab({
             <SettingItem title="默认上传标签" desc="上传时自动添加的标签">
               <TagSelector
                 tags={store.defaultUploadTags}
-                onChange={store.setDefaultUploadTags}
+                customTags={store.defaultCustomTags || []}
+                onTagsChange={store.setDefaultUploadTags}
+                onCustomTagsChange={store.setDefaultCustomTags}
                 placeholder="选择默认标签..."
               />
             </SettingItem>
 
-            <div className="rounded-lg border border-border/20 bg-background/50 p-4">
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <Webhook className="h-5 w-5 text-sky-500 shrink-0" />
-                  <div className="min-w-0">
-                    <p className="font-medium text-sm">Telegram 频道上传</p>
-                    <p className="text-xs text-muted-foreground truncate">
-                      {telegramWebhookInfo?.url ||
-                        (telegramWebhookInfo?.reason === "missing-token"
-                          ? "缺少 TG_BOT_TOKEN"
-                          : "未检查")}
-                    </p>
+            <SettingItem
+              title="Telegram 频道上传"
+              desc="通过 Telegram Bot 上传文件"
+            >
+              <div className="rounded-lg border border-border/20 bg-background/50 p-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <Webhook className="h-5 w-5 text-sky-500 shrink-0" />
+                    <div className="min-w-0">
+                      <p className="font-medium text-sm">Telegram 频道上传</p>
+                      <p className="text-xs text-muted-foreground truncate">
+                        {telegramWebhookInfo?.url ||
+                          (telegramWebhookInfo?.reason === "missing-token"
+                            ? "缺少 TG_BOT_TOKEN"
+                            : "未检查")}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex gap-2 shrink-0">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={handleCheckTelegramWebhook}
+                      disabled={
+                        isCheckingTelegramWebhook || isSettingTelegramWebhook
+                      }
+                      className="h-9"
+                    >
+                      <RefreshCw
+                        className={cn(
+                          "h-4 w-4 mr-2",
+                          isCheckingTelegramWebhook && "animate-spin"
+                        )}
+                      />
+                      检查状态
+                    </Button>
+                    <Button
+                      size="sm"
+                      onClick={handleSetupTelegramWebhook}
+                      disabled={
+                        isCheckingTelegramWebhook || isSettingTelegramWebhook
+                      }
+                      className="h-9"
+                    >
+                      <CloudUpload
+                        className={cn(
+                          "h-4 w-4 mr-2",
+                          isSettingTelegramWebhook && "animate-pulse"
+                        )}
+                      />
+                      配置 Webhook
+                    </Button>
                   </div>
                 </div>
-                <div className="flex gap-2 shrink-0">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={handleCheckTelegramWebhook}
-                    disabled={
-                      isCheckingTelegramWebhook || isSettingTelegramWebhook
-                    }
-                    className="h-9"
-                  >
-                    <RefreshCw
-                      className={cn(
-                        "h-4 w-4 mr-2",
-                        isCheckingTelegramWebhook && "animate-spin"
-                      )}
-                    />
-                    检查状态
-                  </Button>
-                  <Button
-                    size="sm"
-                    onClick={handleSetupTelegramWebhook}
-                    disabled={
-                      isCheckingTelegramWebhook || isSettingTelegramWebhook
-                    }
-                    className="h-9"
-                  >
-                    <CloudUpload
-                      className={cn(
-                        "h-4 w-4 mr-2",
-                        isSettingTelegramWebhook && "animate-pulse"
-                      )}
-                    />
-                    配置 Webhook
-                  </Button>
-                </div>
+                {telegramWebhookInfo?.lastErrorMessage && (
+                  <p className="mt-3 text-xs text-destructive">
+                    {telegramWebhookInfo.lastErrorMessage}
+                  </p>
+                )}
               </div>
-              {telegramWebhookInfo?.lastErrorMessage && (
-                <p className="mt-3 text-xs text-destructive">
-                  {telegramWebhookInfo.lastErrorMessage}
-                </p>
-              )}
-            </div>
+            </SettingItem>
           </div>
         </SettingCard>
 
