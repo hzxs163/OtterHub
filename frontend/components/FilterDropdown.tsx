@@ -9,6 +9,19 @@ import {
   X,
   AlertTriangle,
   Lock,
+  Music,
+  Video,
+  Package,
+  BookOpen,
+  Radio,
+  Film,
+  Settings,
+  Code,
+  FileText,
+  GraduationCap,
+  Briefcase,
+  Image,
+  EyeOff,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -22,6 +35,29 @@ import { useFileQueryStore, useAvailableCustomTags } from "@/stores/file";
 import { cn, TAG_CONFIG } from "@/lib/utils";
 import { DateRange } from "react-day-picker";
 import { FileTag } from "@shared/types";
+
+// 标签图标映射
+const TAG_ICONS: Record<string, React.ElementType> = {
+  [FileTag.NSFW]: AlertTriangle,
+  [FileTag.Private]: Lock,
+  [FileTag.Audio]: Music,
+  [FileTag.Video]: Video,
+  [FileTag.Software]: Package,
+  [FileTag.Novel]: BookOpen,
+  [FileTag.MusicSource]: Radio,
+  [FileTag.VideoSource]: Film,
+  [FileTag.Config]: Settings,
+  [FileTag.Code]: Code,
+  [FileTag.Reference]: FileText,
+  [FileTag.Tutorial]: GraduationCap,
+  [FileTag.Work]: Briefcase,
+  [FileTag.Image]: Image,
+  [FileTag.R18]: EyeOff,
+};
+
+function getTagIcon(tag: FileTag) {
+  return TAG_ICONS[tag] || Tag;
+}
 
 /**
  * 筛选下拉菜单组件
@@ -265,6 +301,7 @@ export function FilterDropdown() {
                 {availableTags.map((tag) => {
                   const config = TAG_CONFIG[tag];
                   const isSelected = filterTags.includes(tag);
+                  const Icon = getTagIcon(tag);
                   return (
                     <Badge
                       key={tag}
@@ -282,10 +319,7 @@ export function FilterDropdown() {
                       )}
                       onClick={() => toggleTag(tag)}
                     >
-                      {tag === FileTag.NSFW && (
-                        <AlertTriangle className="h-3 w-3" />
-                      )}
-                      {tag === FileTag.Private && <Lock className="h-3 w-3" />}
+                      <Icon className="h-3 w-3" />
                       {config?.label || tag}
                     </Badge>
                   );

@@ -3,7 +3,25 @@
 import { FileTag } from "@shared/types";
 import { TAG_CONFIG } from "@/lib/utils";
 import { cn } from "@/lib/utils";
-import { Tag, AlertTriangle, Lock, X } from "lucide-react";
+import {
+  Tag,
+  AlertTriangle,
+  Lock,
+  Music,
+  Video,
+  Package,
+  BookOpen,
+  Radio,
+  Film,
+  Settings,
+  Code,
+  FileText,
+  GraduationCap,
+  Briefcase,
+  Image,
+  EyeOff,
+  X,
+} from "lucide-react";
 
 interface FileTagBadgeProps {
   tag: string | FileTag;
@@ -15,6 +33,19 @@ interface FileTagBadgeProps {
 const TAG_ICONS: Record<string, any> = {
   [FileTag.NSFW]: AlertTriangle,
   [FileTag.Private]: Lock,
+  [FileTag.Audio]: Music,
+  [FileTag.Video]: Video,
+  [FileTag.Software]: Package,
+  [FileTag.Novel]: BookOpen,
+  [FileTag.MusicSource]: Radio,
+  [FileTag.VideoSource]: Film,
+  [FileTag.Config]: Settings,
+  [FileTag.Code]: Code,
+  [FileTag.Reference]: FileText,
+  [FileTag.Tutorial]: GraduationCap,
+  [FileTag.Work]: Briefcase,
+  [FileTag.Image]: Image,
+  [FileTag.R18]: EyeOff,
 };
 
 /**
@@ -34,7 +65,7 @@ export function FileTagBadge({
     const badge = (
       <span
         className={cn(
-          "inline-flex items-center gap-1 px-1.5 py-1 text-xs bg-secondary/30 text-foreground/80 rounded border border-glass-border",
+          "inline-flex items-center gap-1 px-1.5 py-1 text-xs bg-secondary/30 text-foreground/80 rounded border border-glass-border"
         )}
       >
         <IconComponent className="h-3 w-3" />
@@ -66,7 +97,7 @@ export function FileTagBadge({
         "inline-flex items-center gap-1 px-1.5 py-1 text-xs rounded border transition-colors",
         config.bgColor,
         config.textColor,
-        config.borderColor,
+        config.borderColor
       )}
       title={config.description}
     >
