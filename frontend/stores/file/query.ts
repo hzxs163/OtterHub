@@ -181,6 +181,7 @@ export const useFilteredFiles = () => {
     sortOrder,
     filterLiked,
     filterTags,
+    filterCustomTags,
     filterDateRange,
   ]);
 };
