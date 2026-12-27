@@ -5,7 +5,7 @@ import { getFileTypeByMimeOrName } from '@shared/utils/file';
 import { DBAdapterFactory } from '@utils/db-adapter';
 import { authMiddleware } from '../middleware/auth';
 import { fail, ok } from '@utils/response';
-import type { Env } from '../types/hono';
+import type { Env, KVNamespace } from '../types/hono';
 
 export const davRoutes = new Hono<{ Bindings: Env }>();
 
@@ -20,19 +20,19 @@ function getKeyFromPath(path: string): string {
 }
 
 // Helper: list all files from KV
-async function listAllFiles(kv: KVNamespace): Promise<FileMetadata[]> {
-  const files: FileMetadata[] = [];
+async function listAllFiles(kv: KVNamespace): Promise<Array<{ key: string; metadata: FileMetadata }>> {
+  const items: Array<{ key: string; metadata: FileMetadata }> = [];
   let cursor: string | undefined;
   do {
     const result = await kv.list({ limit: 100, cursor });
     for (const item of result.keys) {
       if (item.metadata) {
-        files.push(item.metadata);
+        items.push({ key: item.name, metadata: item.metadata });
       }
     }
     cursor = result.cursor;
   } while (cursor);
-  return files;
+  return items;
 }
 
 // Helper: format date for WebDAV
