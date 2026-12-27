@@ -104,18 +104,37 @@ davRoutes.options('/{*path}', (c) => {
   });
 });
 
-// PROPFIND - list files with properties
-davRoutes.on('PROPFIND', '/{*path}', async (c) => {
+// GET / PROPFIND - serve file or list files
+davRoutes.all('/{*path}', async (c) => {
+  const method = c.req.method;
   const path = c.req.param('path') || '';
-  const kv = c.env.oh_file_url;
-  const hrefPrefix = new URL(c.req.url).origin + '/dav';
+  const key = getKeyFromPath('/' + path);
 
-  try {
-    const key = getKeyFromPath('/' + path);
+  // PROPFIND - list files with properties
+  if (method === 'PROPFIND') {
+    const kv = c.env.oh_file_url;
+    const hrefPrefix = new URL(c.req.url).origin + '/dav';
 
-    if (!key) {
-      const kvItems = await listAllFiles(kv);
-      const xml = buildPropFindXml(kvItems, hrefPrefix);
+    try {
+      if (!key) {
+        const kvItems = await listAllFiles(kv);
+        const xml = buildPropFindXml(kvItems, hrefPrefix);
+        return new Response(xml, {
+          status: 207,
+          headers: {
+            'Content-Type': 'application/xml; charset=utf-8',
+            'DAV': '1, 2',
+          },
+        });
+      }
+
+      const item = await kv.getWithMetadata(key);
+      if (!item || !item.metadata) {
+        return fail(c, 'File not found', 404);
+      }
+
+      const kvItem = { key, metadata: item.metadata as FileMetadata };
+      const xml = buildPropFindXml([kvItem], hrefPrefix);
       return new Response(xml, {
         status: 207,
         headers: {
@@ -123,64 +142,46 @@ davRoutes.on('PROPFIND', '/{*path}', async (c) => {
           'DAV': '1, 2',
         },
       });
+    } catch (error: any) {
+      console.error('PROPFIND error:', error);
+      return fail(c, error.message, 500);
     }
-
-    const item = await kv.getWithMetadata(key);
-    if (!item || !item.metadata) {
-      return fail(c, 'File not found', 404);
-    }
-
-    const kvItem = { key, metadata: item.metadata as FileMetadata };
-    const xml = buildPropFindXml([kvItem], hrefPrefix);
-    return new Response(xml, {
-      status: 207,
-      headers: {
-        'Content-Type': 'application/xml; charset=utf-8',
-        'DAV': '1, 2',
-      },
-    });
-  } catch (error: any) {
-    console.error('PROPFIND error:', error);
-    return fail(c, error.message, 500);
-  }
-});
-
-// GET - serve file (delegate to existing logic)
-davRoutes.get('/{*path}', async (c) => {
-  const path = c.req.param('path') || '';
-  const key = getKeyFromPath('/' + path);
-
-  if (!key) {
-    // Directory listing - redirect to PROPFIND behavior
-    return new Response('Use PROPFIND to list files', { status: 405 });
   }
 
-  // Delegate to the existing raw file serving logic
-  const { getAuthorizedFileAccess } = await import('./file/access');
-  const access = await getAuthorizedFileAccess(c.env, c.req.raw, key);
-
-  if (access instanceof Response) {
-    return access;
-  }
-
-  const { db, isPrivate } = access;
-
-  try {
-    if (c.req.header('Range')) {
-      return await db.get(key, c.req.raw);
+  // GET - serve file
+  if (method === 'GET') {
+    if (!key) {
+      return new Response('Use PROPFIND to list files', { status: 405 });
     }
 
-    const resp = await db.get(key, c.req.raw);
+    const { getAuthorizedFileAccess } = await import('./file/access');
+    const access = await getAuthorizedFileAccess(c.env, c.req.raw, key);
 
-    if (isPrivate) {
-      resp.headers.set('Cache-Control', 'private, no-store, max-age=0');
+    if (access instanceof Response) {
+      return access;
     }
 
-    return resp;
-  } catch (error: any) {
-    console.error('DAV GET error:', error);
-    return fail(c, error.message, 500);
+    const { db, isPrivate } = access;
+
+    try {
+      if (c.req.header('Range')) {
+        return await db.get(key, c.req.raw);
+      }
+
+      const resp = await db.get(key, c.req.raw);
+
+      if (isPrivate) {
+        resp.headers.set('Cache-Control', 'private, no-store, max-age=0');
+      }
+
+      return resp;
+    } catch (error: any) {
+      console.error('DAV GET error:', error);
+      return fail(c, error.message, 500);
+    }
   }
+
+  return new Response('Method Not Allowed', { status: 405 });
 });
 
 // PUT - upload file

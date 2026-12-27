@@ -2,7 +2,7 @@ import { cors } from 'hono/cors';
 
 export const corsMiddleware = cors({
   origin: (origin) => origin || '*',
-  allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH'],
+  allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH', 'PROPFIND'],
   allowHeaders: ['Content-Type', 'Authorization', 'Range'],
   exposeHeaders: ['Content-Length', 'Content-Range'],
   maxAge: 86400,
