@@ -29,6 +29,9 @@ export type Env = {
   PASSWORD?: string;
   API_TOKEN?: string;
 
+  /** WebDAV 专用密码；未配置时回退到 API_TOKEN */
+  WEB_DAV_TOKEN?: string;
+
   TG_CHAT_ID?: string;
   TG_BOT_TOKEN?: string;
   TG_WEBHOOK_SECRET?: string;

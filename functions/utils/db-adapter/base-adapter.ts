@@ -1,10 +1,15 @@
 import { DBAdapter } from ".";
 import { Chunk, chunkPrefix, FileMetadata, trashPrefix } from "@shared/types";
-import { extractKeyFromTrash, isUploadedChunk, streamToBlob } from "./shared-utils";
+import {
+  extractKeyFromTrash,
+  isUploadedChunk,
+  streamToBlob,
+} from "./shared-utils";
 import { getUniqueFileId } from "../file";
 import { TEMP_CHUNK_TTL } from "types";
 import { TRASH_EXPIRATION_TTL } from "@shared/types";
 import { fail } from "@utils/response";
+import { addToIndex } from "@utils/webdav-index";
 /**
  * 存储适配器基类
  * 提供通用的分片文件处理逻辑
@@ -22,14 +27,14 @@ export abstract class BaseAdapter implements DBAdapter {
   abstract uploadFile(
     file: File | Blob | Uint8Array,
     metadata: FileMetadata,
-    waitUntil?: (p: Promise<any>) => void,
+    waitUntil?: (p: Promise<any>) => void
   ): Promise<{ key: string }>;
 
   abstract uploadStream(
     stream: ReadableStream,
     metadata: FileMetadata,
     waitUntil?: (p: Promise<any>) => void,
-    mimeType?: string,
+    mimeType?: string
   ): Promise<{ key: string }>;
 
   abstract get(key: string, req?: Request): Promise<Response>;
@@ -83,7 +88,7 @@ export abstract class BaseAdapter implements DBAdapter {
     chunkFile: File | Blob | Uint8Array,
     parentKey: string,
     chunkIndex: number,
-    fileName?: string,
+    fileName?: string
   ): Promise<string | { chunkId: string; thumbUrl?: string }>;
 
   /**
@@ -101,13 +106,13 @@ export abstract class BaseAdapter implements DBAdapter {
     parentKey: string,
     tempChunkKey: string,
     chunkIndex: number,
-    fileName?: string,
+    fileName?: string
   ): Promise<void> {
     const kv = this.env[this.kvName];
 
     try {
       console.log(
-        `[consumeChunk] Processing chunk ${chunkIndex} for ${parentKey}`,
+        `[consumeChunk] Processing chunk ${chunkIndex} for ${parentKey}`
       );
 
       // 1. 从临时 KV 读取分片内容
@@ -126,7 +131,7 @@ export abstract class BaseAdapter implements DBAdapter {
         chunkFile,
         parentKey,
         chunkIndex,
-        fileName,
+        fileName
       );
 
       let chunkId: string;
@@ -147,7 +152,7 @@ export abstract class BaseAdapter implements DBAdapter {
         chunkIndex,
         chunkId,
         chunkFile.size,
-        thumbUrl,
+        thumbUrl
       );
 
       // 5. 删除临时 KV
@@ -157,7 +162,7 @@ export abstract class BaseAdapter implements DBAdapter {
     } catch (error) {
       console.error(
         `[consumeChunk] Error processing chunk ${chunkIndex}:`,
-        error,
+        error
       );
       // 即使出错也要删除临时 KV，避免堆积
       try {
@@ -178,8 +183,7 @@ export abstract class BaseAdapter implements DBAdapter {
    */
   protected getTempChunkId(parentKey: string, chunkIndex: number): string {
     const shortFileId =
-      parentKey.split("_")[1]?.slice(0, 16) ||
-      getUniqueFileId();
+      parentKey.split("_")[1]?.slice(0, 16) || getUniqueFileId();
     return `${chunkPrefix}${shortFileId}_${chunkIndex}`;
   }
 
@@ -196,7 +200,7 @@ export abstract class BaseAdapter implements DBAdapter {
     key: string,
     chunkIndex: number,
     chunkFile: File | Blob,
-    waitUntil?: (promise: Promise<any>) => void,
+    waitUntil?: (promise: Promise<any>) => void
   ): Promise<{ chunkIndex: number }> {
     const kv = this.env[this.kvName];
 
@@ -228,7 +232,7 @@ export abstract class BaseAdapter implements DBAdapter {
       key,
       tempChunkKey,
       chunkIndex,
-      metadata.fileName,
+      metadata.fileName
     );
 
     if (waitUntil) {
@@ -292,7 +296,7 @@ export abstract class BaseAdapter implements DBAdapter {
     chunkIndex: number,
     chunkId: string,
     chunkSize: number,
-    thumbUrl?: string,
+    thumbUrl?: string
   ): Promise<void> {
     const kv = this.env[this.kvName];
     const maxRetries = 3;
@@ -307,17 +311,17 @@ export abstract class BaseAdapter implements DBAdapter {
 
         const { metadata, value } = item;
         if (!metadata?.chunkInfo) {
-          throw new Error(`[updateChunkInfo] No metadata/chunkInfo for key: ${key}`);
+          throw new Error(
+            `[updateChunkInfo] No metadata/chunkInfo for key: ${key}`
+          );
         }
 
-        const chunks: Chunk[] = value
-          ? JSON.parse(value)
-          : [];
+        const chunks: Chunk[] = value ? JSON.parse(value) : [];
 
         // 2. 检查是否已上传
         if (metadata.chunkInfo.uploadedIndices?.includes(chunkIndex)) {
           console.log(
-            `[updateChunkInfo] Chunk ${chunkIndex} already uploaded, skipping`,
+            `[updateChunkInfo] Chunk ${chunkIndex} already uploaded, skipping`
           );
           return;
         }
@@ -343,8 +347,15 @@ export abstract class BaseAdapter implements DBAdapter {
         // 5. 写回 KV
         await kv.put(key, JSON.stringify(chunks), { metadata });
 
+        // 分片完成时同步到 WebDAV 索引
+        if (
+          metadata.chunkInfo.uploadedIndices.length === metadata.chunkInfo.total
+        ) {
+          await addToIndex(kv, key, metadata);
+        }
+
         console.log(
-          `[updateChunkInfo] Updated chunk ${chunkIndex} (attempt ${i + 1})`,
+          `[updateChunkInfo] Updated chunk ${chunkIndex} (attempt ${i + 1})`
         );
         return;
       } catch (error) {
@@ -354,7 +365,7 @@ export abstract class BaseAdapter implements DBAdapter {
         }
         // 指数退避
         await new Promise((resolve) =>
-          setTimeout(resolve, Math.pow(2, i) * 100),
+          setTimeout(resolve, Math.pow(2, i) * 100)
         );
       }
     }

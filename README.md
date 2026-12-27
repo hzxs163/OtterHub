@@ -87,6 +87,32 @@ OtterHub 是一个 **为个人使用场景定制** 的私人云盘方案：
 
 ---
 
+## 🌐 WebDAV（只读）
+
+把 OtterHub 挂载到 OpenList / rclone / Cyberduck / Windows 映射网络驱动器等客户端读取文件：
+
+- **地址**：`https://<你的站点>/webdav/`
+- **鉴权**：Basic auth。用户名任意填写，**密码**取 `WEB_DAV_TOKEN`（未配置时回退到 `PASSWORD`，再回退到 `API_TOKEN`）
+- **只读**：不支持上传 / 删除 / 重命名 / 建目录（`PUT` `DELETE` `MKCOL` `MOVE` `COPY` `LOCK` 均返回 405）
+- **虚拟目录**：按文件类型划分，只有两层 —— `/img` `/audio` `/video` `/doc`，目录下直接是文件
+- **大文件**：支持 HTTP Range，适合视频 / 音频按需加载
+- **目录索引**：文件清单存于 KV 索引（`wd:index:<类型>`），在每次上传 / 删除 / 改名 / 回收站操作时增量维护，因此 `PROPFIND` / `GET` 只需 1~2 次 KV 读取，千级文件也没问题
+
+> [!WARNING]
+> KV 是最终一致的：上传后立刻 `PROPFIND` 可能短暂看不到新文件。
+> 若索引与 KV 不一致（漂移），可手动重建：`POST /webdav/rebuild`，body 为 `{"type":"img"}`（可分页传 `cursor`）。
+
+OpenList 添加存储示例：
+
+```
+类型: WebDAV
+地址: https://<你的站点>/webdav/
+用户名: 任意（如 otterhub）
+密码: 你的 PASSWORD（或 WEB_DAV_TOKEN）
+```
+
+---
+
 ## 🚀 快速开始
 
 ### 前置要求
@@ -147,6 +173,7 @@ JWT_SECRET=your_jwt_secret      # JWT 签名密钥（必填），建议 32 位�
 TG_CHAT_ID=your_tg_chat_id      # Telegram Chat ID
 TG_BOT_TOKEN=your_tg_bot_token  # Telegram Bot Token
 API_TOKEN=your_api_token        # (可选) 用于 API 调用的 Token
+WEB_DAV_TOKEN=your_webdav_token # (可选) WebDAV 专用密码，未配置时回退到 PASSWORD
 
 # Telegram 频道/群组上传
 TG_WEBHOOK_SECRET=your_secret   # 自定义 Webhook 校验密钥，建议 32 位以上随机字符串

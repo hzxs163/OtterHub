@@ -8,6 +8,7 @@ import {
   MAX_DESC_LENGTH,
 } from "@shared/types";
 import { authMiddleware } from "../../middleware/auth";
+import { addToIndex, removeFromIndex } from "@utils/webdav-index";
 import type { Env } from "../../types/hono";
 import { fail, ok } from "@utils/response";
 
@@ -43,6 +44,12 @@ metaRoutes.patch(
       if (desc !== undefined) metadata.desc = desc;
 
       await kv.put(key, value, { metadata });
+
+      // 改名后同步 WebDAV 索引
+      if (fileName !== undefined) {
+        await removeFromIndex(kv, key);
+        await addToIndex(kv, key, metadata);
+      }
 
       return ok(c, metadata);
     } catch (e: any) {

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { zValidator } from "@hono/zod-validator";
 import { FileMetadata, FileTag, MAX_FILENAME_LENGTH } from "@shared/types";
 import { DBAdapterFactory } from "@utils/db-adapter";
+import { addToIndex } from "@utils/webdav-index";
 import { proxyGet } from "@utils/proxy";
 import type { Env } from "../../types/hono";
 import { fail, ok } from "@utils/response";
@@ -84,6 +85,7 @@ urlUploadRoutes.post(
         c.executionCtx.waitUntil.bind(c.executionCtx),
         mimeType
       );
+      await addToIndex(c.env.oh_file_url, key, metadata);
       return ok(c, { key, fileSize });
     } catch (error: any) {
       console.error("Remote upload error:", error);

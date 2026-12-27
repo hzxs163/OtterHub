@@ -257,4 +257,286 @@ describe("API Endpoints", function () {
       assert.ok(result.success);
     });
   });
+
+  // WebDAV 只读接口
+  describe("WebDAV (read-only)", function () {
+    const BASIC_AUTH = `Basic ${Buffer.from(`webdav:${API_TOKEN}`).toString(
+      "base64"
+    )}`;
+    let webdavFileKey;
+
+    it("OPTIONS should reject without auth", async function () {
+      const response = await fetch(`${API_URL}/webdav/`, {
+        method: "OPTIONS",
+      });
+      assert.equal(response.status, 401);
+    });
+
+    it("OPTIONS should return DAV headers", async function () {
+      const response = await fetch(`${API_URL}/webdav/`, {
+        method: "OPTIONS",
+        headers: { Authorization: BASIC_AUTH },
+      });
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get("DAV"), "1");
+    });
+
+    it("PROPFIND root should return 207 multistatus", async function () {
+      const response = await fetch(`${API_URL}/webdav/`, {
+        method: "PROPFIND",
+        headers: { Authorization: BASIC_AUTH, Depth: "1" },
+      });
+      assert.equal(response.status, 207);
+      const text = await response.text();
+      assert.ok(text.includes("<D:multistatus"));
+    });
+
+    it("should upload a file for WebDAV tests", async function () {
+      const filePath = path.join(__dirname, "../public/otterhub-icon.svg");
+      const fileBuffer = fs.readFileSync(filePath);
+
+      const form = new FormData();
+      form.append("file", fileBuffer, {
+        filename: "otterhub-icon.svg",
+        contentType: "image/svg+xml",
+      });
+
+      const response = await fetch(`${API_URL}/upload`, {
+        method: "POST",
+        body: form.getBuffer(),
+        headers: {
+          ...form.getHeaders(),
+          Authorization: `Bearer ${API_TOKEN}`,
+        },
+      });
+      assert.equal(response.status, 200);
+
+      const result = await response.json();
+      assert.ok(result.success);
+      webdavFileKey = result.data;
+    });
+
+    it("PROPFIND /img should list the uploaded file", async function () {
+      if (!webdavFileKey) {
+        this.skip();
+      }
+
+      const response = await fetch(`${API_URL}/webdav/img/`, {
+        method: "PROPFIND",
+        headers: { Authorization: BASIC_AUTH, Depth: "1" },
+      });
+      assert.equal(response.status, 207);
+      const text = await response.text();
+      assert.ok(text.includes("otterhub-icon.svg"));
+      assert.ok(text.includes("<D:getcontentlength>"));
+    });
+
+    it("GET should return the file content", async function () {
+      if (!webdavFileKey) {
+        this.skip();
+      }
+
+      const response = await fetch(`${API_URL}/webdav/img/otterhub-icon.svg`, {
+        headers: { Authorization: BASIC_AUTH },
+      });
+      assert.equal(response.status, 200);
+      const text = await response.text();
+      assert.ok(text.includes("svg"));
+    });
+
+    it("HEAD should return headers without body", async function () {
+      if (!webdavFileKey) {
+        this.skip();
+      }
+
+      const response = await fetch(`${API_URL}/webdav/img/otterhub-icon.svg`, {
+        method: "HEAD",
+        headers: { Authorization: BASIC_AUTH },
+      });
+      assert.equal(response.status, 200);
+      const text = await response.text();
+      assert.equal(text.length, 0);
+    });
+
+    it("PROPFIND file Depth 0 should return the file props", async function () {
+      if (!webdavFileKey) {
+        this.skip();
+      }
+
+      const response = await fetch(`${API_URL}/webdav/img/otterhub-icon.svg`, {
+        method: "PROPFIND",
+        headers: { Authorization: BASIC_AUTH, Depth: "0" },
+      });
+      assert.equal(response.status, 207);
+      const text = await response.text();
+      assert.ok(text.includes("otterhub-icon.svg"));
+      assert.ok(text.includes("<D:getcontentlength>"));
+    });
+
+    it("PROPFIND unknown path should return 404", async function () {
+      const response = await fetch(`${API_URL}/webdav/unknown/`, {
+        method: "PROPFIND",
+        headers: { Authorization: BASIC_AUTH, Depth: "1" },
+      });
+      assert.equal(response.status, 404);
+    });
+
+    it("PUT should be rejected (read-only)", async function () {
+      if (!webdavFileKey) {
+        this.skip();
+      }
+
+      const response = await fetch(`${API_URL}/webdav/img/otterhub-icon.svg`, {
+        method: "PUT",
+        headers: { Authorization: BASIC_AUTH },
+        body: "x",
+      });
+      assert.equal(response.status, 405);
+    });
+
+    it("should clean up the uploaded file", async function () {
+      if (!webdavFileKey) {
+        this.skip();
+      }
+
+      const response = await fetch(`${API_URL}/file/${webdavFileKey}`, {
+        method: "DELETE",
+        headers: {
+          Authorization: `Bearer ${API_TOKEN}`,
+        },
+      });
+      assert.equal(response.status, 200);
+    });
+
+    it("DELETE should remove the file from the WebDAV index", async function () {
+      const filePath = path.join(__dirname, "../public/otterhub-icon.svg");
+      const fileBuffer = fs.readFileSync(filePath);
+      const form = new FormData();
+      form.append("file", fileBuffer, {
+        filename: "webdav-index-test.svg",
+        contentType: "image/svg+xml",
+      });
+      const up = await fetch(`${API_URL}/upload`, {
+        method: "POST",
+        body: form.getBuffer(),
+        headers: {
+          ...form.getHeaders(),
+          Authorization: `Bearer ${API_TOKEN}`,
+        },
+      });
+      assert.equal(up.status, 200);
+      const key = (await up.json()).data;
+
+      const before = await fetch(`${API_URL}/webdav/img/`, {
+        method: "PROPFIND",
+        headers: { Authorization: BASIC_AUTH, Depth: "1" },
+      });
+      assert.ok((await before.text()).includes("webdav-index-test.svg"));
+
+      const del = await fetch(`${API_URL}/file/${key}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${API_TOKEN}` },
+      });
+      assert.equal(del.status, 200);
+
+      const after = await fetch(`${API_URL}/webdav/img/`, {
+        method: "PROPFIND",
+        headers: { Authorization: BASIC_AUTH, Depth: "1" },
+      });
+      assert.ok(!(await after.text()).includes("webdav-index-test.svg"));
+    });
+
+    it("trash move/restore should update the WebDAV index", async function () {
+      const filePath = path.join(__dirname, "../public/otterhub-icon.svg");
+      const fileBuffer = fs.readFileSync(filePath);
+      const form = new FormData();
+      form.append("file", fileBuffer, {
+        filename: "webdav-trash-test.svg",
+        contentType: "image/svg+xml",
+      });
+      const up = await fetch(`${API_URL}/upload`, {
+        method: "POST",
+        body: form.getBuffer(),
+        headers: {
+          ...form.getHeaders(),
+          Authorization: `Bearer ${API_TOKEN}`,
+        },
+      });
+      assert.equal(up.status, 200);
+      const key = (await up.json()).data;
+
+      const propfind = async () =>
+        (
+          await fetch(`${API_URL}/webdav/img/`, {
+            method: "PROPFIND",
+            headers: { Authorization: BASIC_AUTH, Depth: "1" },
+          })
+        ).text();
+
+      const move = await fetch(`${API_URL}/trash/${key}/move`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${API_TOKEN}` },
+      });
+      assert.equal(move.status, 200);
+      assert.ok(!(await propfind()).includes("webdav-trash-test.svg"));
+
+      const restore = await fetch(
+        `${API_URL}/trash/${trashPrefix}${key}/restore`,
+        {
+          method: "POST",
+          headers: { Authorization: `Bearer ${API_TOKEN}` },
+        }
+      );
+      assert.equal(restore.status, 200);
+      assert.ok((await propfind()).includes("webdav-trash-test.svg"));
+
+      await fetch(`${API_URL}/file/${key}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${API_TOKEN}` },
+      });
+    });
+
+    it("POST /webdav/rebuild should rebuild the index", async function () {
+      const filePath = path.join(__dirname, "../public/otterhub-icon.svg");
+      const fileBuffer = fs.readFileSync(filePath);
+      const form = new FormData();
+      form.append("file", fileBuffer, {
+        filename: "webdav-rebuild-test.svg",
+        contentType: "image/svg+xml",
+      });
+      const up = await fetch(`${API_URL}/upload`, {
+        method: "POST",
+        body: form.getBuffer(),
+        headers: {
+          ...form.getHeaders(),
+          Authorization: `Bearer ${API_TOKEN}`,
+        },
+      });
+      assert.equal(up.status, 200);
+      const key = (await up.json()).data;
+
+      const rebuild = await fetch(`${API_URL}/webdav/rebuild`, {
+        method: "POST",
+        headers: {
+          Authorization: BASIC_AUTH,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ type: "img" }),
+      });
+      assert.equal(rebuild.status, 200);
+      const rebuildResult = await rebuild.json();
+      assert.ok(rebuildResult.success);
+
+      const propfind = await fetch(`${API_URL}/webdav/img/`, {
+        method: "PROPFIND",
+        headers: { Authorization: BASIC_AUTH, Depth: "1" },
+      });
+      assert.ok((await propfind.text()).includes("webdav-rebuild-test.svg"));
+
+      await fetch(`${API_URL}/file/${key}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${API_TOKEN}` },
+      });
+    });
+  });
 });

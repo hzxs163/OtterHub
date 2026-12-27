@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { FileMetadata, MAX_FILENAME_LENGTH } from "@shared/types";
 import { DBAdapterFactory } from "@utils/db-adapter";
+import { addToIndex } from "@utils/webdav-index";
 import type { Env } from "../../types/hono";
 import { fail, ok } from "@utils/response";
 import { normalizeUploadTags, parseUploadTags } from "@utils/upload-tags";
@@ -42,6 +43,7 @@ singleUploadRoutes.post("/", async (c) => {
       metadata,
       c.executionCtx.waitUntil.bind(c.executionCtx)
     );
+    await addToIndex(c.env.oh_file_url, key, metadata);
     return ok(c, key);
   } catch (error: any) {
     console.error("Upload error:", error);

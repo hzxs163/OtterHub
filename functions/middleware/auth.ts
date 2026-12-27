@@ -50,3 +50,41 @@ export const authMiddleware = createMiddleware<{ Bindings: Env }>(
     }
   }
 );
+
+// WebDAV 客户端（OpenList / rclone / Windows 映射网络驱动器）只发 Basic auth
+// 凭证优先级：专用 WEB_DAV_TOKEN > 登录密码 PASSWORD > API_TOKEN
+export const basicAuthMiddleware = createMiddleware<{ Bindings: Env }>(
+  async (c, next) => {
+    const expected = c.env.WEB_DAV_TOKEN || c.env.PASSWORD || c.env.API_TOKEN;
+
+    if (!expected) {
+      c.header("WWW-Authenticate", 'Basic realm="OtterHub"');
+      return fail(c, "WebDAV not configured", 401);
+    }
+
+    const header = c.req.header("Authorization") || "";
+    const match = header.match(/^Basic\s+(.+)$/i);
+    if (!match) {
+      c.header("WWW-Authenticate", 'Basic realm="OtterHub"');
+      return fail(c, "Unauthorized", 401);
+    }
+
+    let decoded = "";
+    try {
+      decoded = atob(match[1]);
+    } catch {
+      c.header("WWW-Authenticate", 'Basic realm="OtterHub"');
+      return fail(c, "Unauthorized", 401);
+    }
+
+    const sep = decoded.indexOf(":");
+    const password = sep === -1 ? "" : decoded.slice(sep + 1);
+
+    if (password !== expected) {
+      c.header("WWW-Authenticate", 'Basic realm="OtterHub"');
+      return fail(c, "Unauthorized", 401);
+    }
+
+    await next();
+  }
+);

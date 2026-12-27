@@ -3,6 +3,7 @@ import { FileMetadata, MAX_CHUNK_SIZE } from "@shared/types";
 import type { Env } from "../../types/hono";
 import { authMiddleware } from "../../middleware/auth";
 import { buildKeyId } from "@utils/file";
+import { addToIndex } from "@utils/webdav-index";
 import { fail, ok } from "@utils/response";
 import {
   buildTgApiUrl,
@@ -115,6 +116,7 @@ telegramWebhookRoutes.post("/webhook", async (c) => {
   };
 
   await c.env.oh_file_url.put(key, "", { metadata });
+  await addToIndex(c.env.oh_file_url, key, metadata);
 
   if (shouldNotify) {
     const noticeResult = await sendTelegramUploadNotice(c.env.TG_BOT_TOKEN, {
