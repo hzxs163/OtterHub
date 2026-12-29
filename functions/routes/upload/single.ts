@@ -1,7 +1,13 @@
 import { Hono } from "hono";
-import { FileMetadata, MAX_FILENAME_LENGTH } from "@shared/types";
+import {
+  FileMetadata,
+  MAX_FILENAME_LENGTH,
+  TransferStatus,
+  TransferType,
+} from "@shared/types";
 import { DBAdapterFactory } from "@utils/db-adapter";
 import { addToIndex } from "@utils/webdav-index";
+import { recordTransfer } from "@utils/transfer-history";
 import type { Env } from "../../types/hono";
 import { fail, ok } from "@utils/response";
 import { normalizeUploadTags, parseUploadTags } from "@utils/upload-tags";
@@ -44,6 +50,13 @@ singleUploadRoutes.post("/", async (c) => {
       c.executionCtx.waitUntil.bind(c.executionCtx)
     );
     await addToIndex(c.env.oh_file_url, key, metadata);
+    await recordTransfer(c.env.oh_file_url, {
+      type: TransferType.Upload,
+      key,
+      fileName: metadata.fileName,
+      fileSize: metadata.fileSize,
+      status: TransferStatus.Success,
+    });
     return ok(c, key);
   } catch (error: any) {
     console.error("Upload error:", error);

@@ -6,6 +6,7 @@ import { basicAuthMiddleware } from "middleware/auth";
 import {
   readIndex,
   rebuildIndexPage,
+  isEntryReadable,
   type WebdavIndexEntry,
 } from "@utils/webdav-index";
 import type { Env } from "../types/hono";
@@ -193,12 +194,14 @@ async function handlePropfind(c: Context) {
     if (depth === 0) return multistatus([self]);
 
     const entries = await readIndex(kv, typeDir.type);
-    const children = entries.map((f) =>
-      responseXml(
-        `/webdav/${typeDir.dir}/${encodeURIComponent(f.name)}`,
-        fileProps(f)
-      )
-    );
+    const children = entries
+      .filter(isEntryReadable)
+      .map((f) =>
+        responseXml(
+          `/webdav/${typeDir.dir}/${encodeURIComponent(f.name)}`,
+          fileProps(f)
+        )
+      );
     return multistatus([self, ...children]);
   }
 
@@ -208,7 +211,9 @@ async function handlePropfind(c: Context) {
     if (!typeDir) return notFound(c);
 
     const entries = await readIndex(kv, typeDir.type);
-    const item = entries.find((f) => f.name === segments[1]);
+    const item = entries.find(
+      (f) => f.name === segments[1] && isEntryReadable(f)
+    );
     if (!item) return notFound(c);
 
     return multistatus([
@@ -230,7 +235,9 @@ async function handleGet(c: Context) {
   if (!typeDir) return notFound(c);
 
   const entries = await readIndex(c.env.oh_file_url, typeDir.type);
-  const item = entries.find((f) => f.name === segments[1]);
+  const item = entries.find(
+    (f) => f.name === segments[1] && isEntryReadable(f)
+  );
   if (!item) return notFound(c);
 
   const db = DBAdapterFactory.getAdapter(c.env);

@@ -45,11 +45,9 @@ metaRoutes.patch(
 
       await kv.put(key, value, { metadata });
 
-      // 改名后同步 WebDAV 索引
-      if (fileName !== undefined) {
-        await removeFromIndex(kv, key);
-        await addToIndex(kv, key, metadata);
-      }
+      // 元数据变化后同步全站索引（改名/标签/描述/收藏等）
+      await removeFromIndex(kv, key);
+      await addToIndex(kv, key, metadata);
 
       return ok(c, metadata);
     } catch (e: any) {

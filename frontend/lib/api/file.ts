@@ -182,17 +182,19 @@ export async function getUploadChunkProgress(
 }
 
 /**
- * 获取文件列表
+ * 获取文件列表（索引模式：直接带 metadata，避免逐个读取 KV）
  */
 export async function getFileList(
   params?: ListFilesRequest
 ): Promise<ListFilesResponse> {
-  const query: Record<string, string> = {};
-  if (params) {
-    Object.entries(params).forEach(([k, v]) => {
-      if (v !== undefined) query[k] = String(v);
-    });
-  }
+  const query: Record<string, string> = {
+    index: "1",
+    ...(params
+      ? Object.fromEntries(
+          Object.entries(params).filter(([, v]) => v !== undefined)
+        )
+      : {}),
+  };
 
   return unwrap<ListFilesResponse>(
     client.file.list.$get({

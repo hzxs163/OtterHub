@@ -50,6 +50,9 @@ export type FileMetadata = {
   chunkInfo?: ChunkInfo; // 分片信息（大文件分片上传时使用）
   thumbUrl?: string; // 缩略图URL
   desc?: string; // 图片简短描述（上传后 AI 自动分析填充）
+  // Telegram 消息定位信息（用于真正删除频道消息）
+  messageId?: number;
+  chatId?: string | number;
 };
 
 export enum FileTag {
@@ -106,6 +109,7 @@ export type Chunk = {
   idx: number;
   file_id: string; // Telegram: file_id / R2: chunk key
   size: number; // 分片大小
+  messageId?: number; // Telegram 消息 id（用于真正删除频道消息）
 };
 
 // Cloudflare KV list参数
@@ -217,3 +221,31 @@ export const MAX_FILES_IN_BUNDLE = 50;
 export const MAX_CHUNK_NUM = 50; // 由于Cloudflare Worker的CPU限制，这里限制最大分片数为50, 即文件大小不得超过1000MB≈1GB
 export const MAX_FILE_SIZE = MAX_CHUNK_SIZE * MAX_CHUNK_NUM;
 export const TRASH_EXPIRATION_TTL = 30 * 24 * 60 * 60; // 设置 30 天过期
+
+// === 传输记录 ===
+
+export enum TransferType {
+  Upload = "upload",
+  Download = "download",
+  Delete = "delete",
+}
+
+export enum TransferStatus {
+  Success = "success",
+  Failed = "failed",
+}
+
+export type TransferRecord = {
+  id: string;
+  type: TransferType;
+  key: string;
+  fileName: string;
+  fileSize: number;
+  status: TransferStatus;
+  message?: string;
+  createdAt: number;
+  durationMs?: number;
+};
+
+// 传输记录存储上限（KV 单条目数组）
+export const TRANSFER_HISTORY_LIMIT = 200;

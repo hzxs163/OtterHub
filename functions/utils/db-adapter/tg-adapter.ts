@@ -12,11 +12,13 @@ import {
   GeneralSettings,
 } from "@shared/types";
 import {
+  extractKeyFromTrash,
   parseRangeHeader,
   sortChunksAndCalculateSize,
   validateChunksForMerge,
 } from "./shared-utils";
 import {
+  deleteTelegramMessage,
   getTgFileId,
   getTgImageVariantIds,
   getTgFileSize,
@@ -39,7 +41,10 @@ export class TGAdapter extends BaseAdapter {
     super(env, kvName);
   }
 
-  private async getCachedTgFilePath(fileId: string, forceRefresh: boolean = false): Promise<string | null> {
+  private async getCachedTgFilePath(
+    fileId: string,
+    forceRefresh: boolean = false
+  ): Promise<string | null> {
     if (!forceRefresh) {
       try {
         const cachedPath = await getTextFromCache("tgpath", fileId);
@@ -47,7 +52,10 @@ export class TGAdapter extends BaseAdapter {
           return cachedPath;
         }
       } catch (error) {
-        console.warn(`[TGAdapter] Cache read failed for fileId: ${fileId}`, error);
+        console.warn(
+          `[TGAdapter] Cache read failed for fileId: ${fileId}`,
+          error
+        );
       }
     }
 
@@ -57,7 +65,10 @@ export class TGAdapter extends BaseAdapter {
     try {
       await putTextToCache("tgpath", fileId, filePath, 3300);
     } catch (error) {
-      console.warn(`[TGAdapter] Cache write failed for fileId: ${fileId}`, error);
+      console.warn(
+        `[TGAdapter] Cache write failed for fileId: ${fileId}`,
+        error
+      );
     }
 
     return filePath;
@@ -66,7 +77,7 @@ export class TGAdapter extends BaseAdapter {
   async uploadFile(
     file: File | Blob | Uint8Array,
     metadata: FileMetadata,
-    waitUntil?: (p: Promise<any>) => void,
+    waitUntil?: (p: Promise<any>) => void
   ): Promise<{ key: string }> {
     if (metadata.fileSize > MAX_CHUNK_SIZE) {
       throw new Error(`File size exceeds ${MAX_CHUNK_SIZE}MB`);
@@ -81,7 +92,9 @@ export class TGAdapter extends BaseAdapter {
     } else {
       const extension = fileName.split(".").pop()?.toLowerCase() || "";
       const contentType = getContentTypeByExt(extension);
-      finalFile = new File([file as unknown as BlobPart], fileName, { type: contentType });
+      finalFile = new File([file as unknown as BlobPart], fileName, {
+        type: contentType,
+      });
     }
 
     const { file: processedFile, fileName: processedFileName } =
@@ -89,7 +102,7 @@ export class TGAdapter extends BaseAdapter {
 
     const { apiEndpoint, field, fileType, ext } = resolveFileDescriptor(
       processedFile,
-      processedFileName,
+      processedFileName
     );
 
     const formData = new FormData();
@@ -110,6 +123,10 @@ export class TGAdapter extends BaseAdapter {
     if (!tgFileId) {
       throw new Error("Failed to extract Telegram file_id");
     }
+
+    // 记录 TG 消息定位信息，用于真正删除频道消息
+    metadata.messageId = result.data?.message_id ?? undefined;
+    metadata.chatId = this.env.TG_CHAT_ID;
 
     // 使用 Telegram 返回的实际文件大小（sendPhoto 会压缩图片）
     const actualFileSize = getTgFileSize(result.data);
@@ -136,26 +153,45 @@ export class TGAdapter extends BaseAdapter {
     }
 
     // 图片上传成功后根据全局设置决定是否异步触发 AI 分析，优先使用 Telegram 返回的小图
-    if (kv && fileType === FileType.Image && isSupportedImage(processedFile.type, processedFileName)) {
+    if (
+      kv &&
+      fileType === FileType.Image &&
+      isSupportedImage(processedFile.type, processedFileName)
+    ) {
       let enableImageAnalysis = true;
       try {
-        const settings = await kvGetJSON<Partial<GeneralSettings>>(kv, CF.SETTINGS_KEY, {
-          enableImageAnalysis: true,
-        });
+        const settings = await kvGetJSON<Partial<GeneralSettings>>(
+          kv,
+          CF.SETTINGS_KEY,
+          {
+            enableImageAnalysis: true,
+          }
+        );
         enableImageAnalysis = settings.enableImageAnalysis !== false;
       } catch (err) {
-        console.warn("[AI] Failed to read image analysis setting, using default enabled:", err);
+        console.warn(
+          "[AI] Failed to read image analysis setting, using default enabled:",
+          err
+        );
       }
 
       if (enableImageAnalysis) {
-        const enrichTask = analyzeImageAndEnrich(this.env, kv, key, processedFile, {
-          previewFileId: imageVariantIds.previewFileId,
-          tgFileId: tgFileId,
-        });
+        const enrichTask = analyzeImageAndEnrich(
+          this.env,
+          kv,
+          key,
+          processedFile,
+          {
+            previewFileId: imageVariantIds.previewFileId,
+            tgFileId: tgFileId,
+          }
+        );
         if (waitUntil) {
           waitUntil(enrichTask);
         } else {
-          enrichTask.catch((err) => console.warn("[AI] Background enrich failed:", err));
+          enrichTask.catch((err) =>
+            console.warn("[AI] Background enrich failed:", err)
+          );
         }
       }
     }
@@ -167,7 +203,7 @@ export class TGAdapter extends BaseAdapter {
     stream: ReadableStream,
     metadata: FileMetadata,
     waitUntil?: (p: Promise<any>) => void,
-    mimeType?: string,
+    mimeType?: string
   ): Promise<{ key: string }> {
     // Telegram 不支持流式上传，需要转为 Blob
     const response = new Response(stream);
@@ -180,13 +216,14 @@ export class TGAdapter extends BaseAdapter {
   /**
    * 上传分片到 Telegram 存储
    * 由基类的 consumeChunk 模板方法调用
+   * 复用 sendToTelegram 的重试/退避/FloodWait 处理
    */
   protected async uploadToTarget(
     chunkFile: File | Blob | Uint8Array,
     parentKey: string,
     chunkIndex: number,
-    fileName?: string,
-  ): Promise<{ chunkId: string; thumbUrl?: string }> {
+    fileName?: string
+  ): Promise<{ chunkId: string; thumbUrl?: string; messageId?: number }> {
     const formData = new FormData();
     formData.append("chat_id", this.env.TG_CHAT_ID);
 
@@ -195,59 +232,48 @@ export class TGAdapter extends BaseAdapter {
     if (chunkIndex === 0 && fileName) {
       // 如果是第一个分片且有文件名，使用原文件名以帮助Telegram识别文件类型（如视频）
       const blob =
-        chunkFile instanceof File ? chunkFile : new Blob([chunkFile as unknown as BlobPart]);
+        chunkFile instanceof File
+          ? chunkFile
+          : new Blob([chunkFile as unknown as BlobPart]);
       const type = chunkFile instanceof File ? chunkFile.type : undefined;
       fileToUpload = new File([blob], fileName, { type });
     } else if (chunkFile instanceof File) {
       fileToUpload = chunkFile;
     } else {
-      fileToUpload = new File([chunkFile as unknown as BlobPart], `part-${chunkIndex}`);
+      fileToUpload = new File(
+        [chunkFile as unknown as BlobPart],
+        `part-${chunkIndex}`
+      );
     }
 
     formData.append("document", fileToUpload);
 
-    const apiUrl = buildTgApiUrl(this.env.TG_BOT_TOKEN, "sendDocument");
-
-    // 添加超时控制
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 60000); // 60秒超时
-
-    try {
-      const response = await fetch(apiUrl, {
-        method: "POST",
-        body: formData,
-        signal: controller.signal,
-      });
-      clearTimeout(timeoutId);
-
-      const result = await response.json();
-
-      if (!result.ok) {
-        throw new Error(
-          `Chunk ${chunkIndex} upload failed: ${result.description || "Unknown error"
-          }`,
-        );
-      }
-
-      const chunkId = result.result.document.file_id;
-      let thumbUrl: string | undefined;
-
-      // 尝试获取缩略图
-      if (chunkIndex === 0) {
-        const thumbFileId = getVideoThumbId(result);
-        if (thumbFileId) {
-          thumbUrl = `/file/${thumbFileId}/thumb`;
-        }
-      }
-
-      return { chunkId, thumbUrl };
-    } catch (error: any) {
-      clearTimeout(timeoutId);
-      if (error.name === "AbortError") {
-        throw new Error(`Chunk ${chunkIndex} upload timeout after 60s`);
-      }
-      throw error;
+    const result = await this.sendToTelegram(formData, "sendDocument");
+    if (!result.success) {
+      throw new Error(`Chunk ${chunkIndex} upload failed: ${result.message}`);
     }
+
+    const chunkId = result.data?.result?.document?.file_id;
+    if (!chunkId) {
+      throw new Error(`Chunk ${chunkIndex} upload failed: missing file_id`);
+    }
+
+    let thumbUrl: string | undefined;
+
+    // 尝试获取缩略图
+    if (chunkIndex === 0) {
+      const thumbFileId = getVideoThumbId(result.data);
+      if (thumbFileId) {
+        thumbUrl = `/file/${thumbFileId}/thumb`;
+      }
+    }
+
+    const messageId =
+      typeof result.data?.message_id === "number"
+        ? result.data.message_id
+        : undefined;
+
+    return { chunkId, thumbUrl, messageId };
   }
 
   async get(key: string, req?: Request): Promise<Response> {
@@ -288,7 +314,10 @@ export class TGAdapter extends BaseAdapter {
 
       const headers = new Headers();
       headers.set("Content-Type", contentType);
-      headers.set("Content-Disposition", encodeContentDisposition(metadata.fileName));
+      headers.set(
+        "Content-Disposition",
+        encodeContentDisposition(metadata.fileName)
+      );
       headers.set("Cache-Control", "public, max-age=3600");
       headers.set("Accept-Ranges", "bytes");
 
@@ -296,7 +325,7 @@ export class TGAdapter extends BaseAdapter {
 
       const fetchFromTg = async (currentFilePath: string) => {
         const tgUrl = buildTgFileUrl(this.env.TG_BOT_TOKEN, currentFilePath);
-        return range 
+        return range
           ? fetch(tgUrl, { headers: { Range: range } })
           : fetch(tgUrl);
       };
@@ -305,10 +334,15 @@ export class TGAdapter extends BaseAdapter {
 
       // Telegram 链接有效期 1 小时，如遇 401/404 错误则强制刷新缓存并重试一次
       if (tgResp.status === 401 || tgResp.status === 404) {
-        console.log(`[TGAdapter] TG URL expired or invalid (Status: ${tgResp.status}). Retrying for key: ${key}`);
+        console.log(
+          `[TGAdapter] TG URL expired or invalid (Status: ${tgResp.status}). Retrying for key: ${key}`
+        );
         filePath = await this.getCachedTgFilePath(fileId, true);
         if (!filePath) {
-          return failResponse(`File not found for key: ${key} after retry`, 404);
+          return failResponse(
+            `File not found for key: ${key} after retry`,
+            404
+          );
         }
         tgResp = await fetchFromTg(filePath);
       }
@@ -351,7 +385,6 @@ export class TGAdapter extends BaseAdapter {
       return failResponse("Invalid metadata: not a chunked file", 400);
     }
 
-
     // 解析 chunks
     let chunks: Chunk[] = [];
     try {
@@ -385,7 +418,8 @@ export class TGAdapter extends BaseAdapter {
 
     // 准备上下文
     const botToken = this.env.TG_BOT_TOKEN;
-    const getFilePath = (fileId: string, forceRefresh = false) => this.getCachedTgFilePath(fileId, forceRefresh);
+    const getFilePath = (fileId: string, forceRefresh = false) =>
+      this.getCachedTgFilePath(fileId, forceRefresh);
 
     // 创建连续流
     const stream = new ReadableStream({
@@ -424,49 +458,51 @@ export class TGAdapter extends BaseAdapter {
             // 触发当前分片的请求（如果还没触发）
             // 或者如果已经有预读取的 promise，使用它
             let response: Response;
-            
+
             // 预读取逻辑：始终保持 fetchPromise 是下一个要处理的请求
             // 在处理当前分片的同时，启动下一个分片的请求
             const fetchChunk = async (c: Chunk, forceRefresh = false) => {
-               const filePath = await getFilePath(c.file_id, forceRefresh);
-               if (!filePath) throw new Error(`Missing chunk ${c.idx}`);
-               const url = buildTgFileUrl(botToken, filePath);
-               
-               // 计算该分片内的请求范围，并转换为相对于该分片的 Range
-               const reqStart = Math.max(chunkStart, start);
-               const reqEnd = Math.min(chunkEnd, end + 1);
-               const relativeStart = reqStart - chunkStart;
-               const relativeEnd = reqEnd - chunkStart;
-               
-               // 始终使用 Range 请求以减少带宽消耗 (TG API range 包含边界值)
-               const headers: HeadersInit = {
-                   "Range": `bytes=${relativeStart}-${relativeEnd - 1}`
-               };
-               
-               return fetch(url, { headers });
+              const filePath = await getFilePath(c.file_id, forceRefresh);
+              if (!filePath) throw new Error(`Missing chunk ${c.idx}`);
+              const url = buildTgFileUrl(botToken, filePath);
+
+              // 计算该分片内的请求范围，并转换为相对于该分片的 Range
+              const reqStart = Math.max(chunkStart, start);
+              const reqEnd = Math.min(chunkEnd, end + 1);
+              const relativeStart = reqStart - chunkStart;
+              const relativeEnd = reqEnd - chunkStart;
+
+              // 始终使用 Range 请求以减少带宽消耗 (TG API range 包含边界值)
+              const headers: HeadersInit = {
+                Range: `bytes=${relativeStart}-${relativeEnd - 1}`,
+              };
+
+              return fetch(url, { headers });
             };
 
             if (!fetchPromise) {
-                fetchPromise = fetchChunk(chunk);
+              fetchPromise = fetchChunk(chunk);
             }
-            
+
             response = await fetchPromise;
             fetchPromise = null; // 消费掉
 
             // Telegram 链接有效期 1 小时，如遇 401/404 错误则强制刷新缓存并重试一次
             if (response.status === 401 || response.status === 404) {
-                console.log(`[TGAdapter] Chunk ${chunk.idx} URL expired (Status: ${response.status}). Retrying...`);
-                response = await fetchChunk(chunk, true);
+              console.log(
+                `[TGAdapter] Chunk ${chunk.idx} URL expired (Status: ${response.status}). Retrying...`
+              );
+              response = await fetchChunk(chunk, true);
             }
 
             // 立即启动下一个分片的预读取
             if (i + 1 < sortedChunks.length) {
-                const nextChunk = sortedChunks[i + 1];
-                const nextChunkStart = chunkEnd;
-                // 仅当下一个分片在请求范围内时才预读
-                if (nextChunkStart <= end) {
-                    fetchPromise = fetchChunk(nextChunk);
-                }
+              const nextChunk = sortedChunks[i + 1];
+              const nextChunkStart = chunkEnd;
+              // 仅当下一个分片在请求范围内时才预读
+              if (nextChunkStart <= end) {
+                fetchPromise = fetchChunk(nextChunk);
+              }
             }
 
             if (!response.ok || !response.body) {
@@ -510,9 +546,40 @@ export class TGAdapter extends BaseAdapter {
 
   async delete(key: string): Promise<{ isDeleted: boolean }> {
     try {
+      // 先删除 Telegram 频道里的消息，真正释放存储；
+      // 失败不阻塞 KV 清理（下次删除会重试）。
+      const { isChunk } = getFileIdFromKey(key);
+      const kv = this.env[this.kvName];
+      const { metadata, value } = await kv.getWithMetadata(key);
+
+      const chatId = metadata?.chatId ?? this.env.TG_CHAT_ID;
+
+      if (metadata?.chunkInfo && isChunk) {
+        // 分片文件：逐个删除分片消息
+        let chunks: Chunk[] = [];
+        try {
+          if (value) chunks = JSON.parse(value as string);
+        } catch (e) {
+          console.error(`[delete] Failed to parse chunks for ${key}:`, e);
+        }
+        for (const chunk of chunks) {
+          await deleteTelegramMessage(
+            this.env.TG_BOT_TOKEN,
+            chatId,
+            chunk.messageId
+          );
+        }
+      } else if (metadata?.messageId) {
+        await deleteTelegramMessage(
+          this.env.TG_BOT_TOKEN,
+          chatId,
+          metadata.messageId
+        );
+      }
+
       // Telegram API不支持直接删除文件
       // 只从KV存储中删除文件信息
-      await this.env[this.kvName].delete(key);
+      await kv.delete(key);
 
       return { isDeleted: true };
     } catch (error) {
@@ -524,7 +591,7 @@ export class TGAdapter extends BaseAdapter {
   private async sendToTelegram(
     formData: FormData,
     apiEndpoint: string,
-    retryCount = 3,
+    retryCount = 3
   ): Promise<ApiResponse<any>> {
     const apiUrl = buildTgApiUrl(this.env.TG_BOT_TOKEN, apiEndpoint);
 
@@ -558,7 +625,7 @@ export class TGAdapter extends BaseAdapter {
           return await this.sendToTelegram(
             newFormData,
             "sendDocument",
-            retryCount - 1,
+            retryCount - 1
           );
         }
         // 其他类型直接重试
@@ -568,8 +635,9 @@ export class TGAdapter extends BaseAdapter {
 
       return {
         success: false,
-        message: `Upload to Telegram failed: ${responseData.description || "Unknown error"
-          }`,
+        message: `Upload to Telegram failed: ${
+          responseData.description || "Unknown error"
+        }`,
       };
     } catch (error: any) {
       if (retryCount > 0) {
@@ -580,8 +648,9 @@ export class TGAdapter extends BaseAdapter {
       }
       return {
         success: false,
-        message: `Network error occurred: ${error.message || "Unknown network error"
-          }`,
+        message: `Network error occurred: ${
+          error.message || "Unknown network error"
+        }`,
       };
     }
   }

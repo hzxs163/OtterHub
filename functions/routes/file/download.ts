@@ -1,6 +1,8 @@
 import { Hono } from "hono";
 
 import { encodeContentDisposition } from "@utils/common";
+import { recordTransfer } from "@utils/transfer-history";
+import { TransferStatus, TransferType } from "@shared/types";
 import type { Env } from "../../types/hono";
 import { getAuthorizedFileAccess } from "./access";
 
@@ -20,13 +22,23 @@ downloadRoutes.get("/:key/download", async (c) => {
 
   headers.set(
     "Content-Disposition",
-    encodeContentDisposition(item.metadata.fileName, false),
+    encodeContentDisposition(item.metadata.fileName, false)
   );
   headers.set("Cache-Control", "private, no-store, max-age=0");
 
   if (isPrivate) {
     headers.set("Vary", "Cookie, Authorization");
   }
+
+  c.executionCtx.waitUntil(
+    recordTransfer(c.env.oh_file_url, {
+      type: TransferType.Download,
+      key,
+      fileName: item.metadata.fileName,
+      fileSize: item.metadata.fileSize,
+      status: resp.ok ? TransferStatus.Success : TransferStatus.Failed,
+    })
+  );
 
   return new Response(resp.body, {
     status: resp.status,

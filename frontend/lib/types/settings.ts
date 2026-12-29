@@ -1,5 +1,6 @@
 export enum SettingTab {
-    General = "general",
-    Wallpaper = "wallpaper",
-    Share = "share",
+  General = "general",
+  Wallpaper = "wallpaper",
+  Share = "share",
+  Transfer = "transfer",
 }

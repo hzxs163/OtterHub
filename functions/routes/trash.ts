@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 
-import { FileMetadata } from "@shared/types";
+import { FileMetadata, trashPrefix } from "@shared/types";
 import { DBAdapterFactory } from "@utils/db-adapter";
 import { deleteCache, deleteFileCache } from "@utils/cache";
 import { addToIndex, removeFromIndex } from "@utils/webdav-index";
@@ -34,6 +34,14 @@ trashRoutes.post("/:key/move", async (c) => {
     await db.moveToTrash(key);
     await removeFromIndex(c.env.oh_file_url, key);
 
+    // 回收站条目也纳入索引，便于回收站视图直接显示文件名
+    const trashKey = `${trashPrefix}${key}`;
+    const { metadata } =
+      await c.env.oh_file_url.getWithMetadata<FileMetadata>(trashKey);
+    if (metadata) {
+      await addToIndex(c.env.oh_file_url, trashKey, metadata);
+    }
+
     // 删除缓存
     const url = new URL(c.req.url);
     await deleteCache(c.req.raw);
@@ -59,6 +67,7 @@ trashRoutes.post("/:key/restore", async (c) => {
     if (metadata) {
       await addToIndex(c.env.oh_file_url, realKey, metadata);
     }
+    await removeFromIndex(c.env.oh_file_url, trashKey);
 
     return ok(c, trashKey, "File restored successfully");
   } catch (error: any) {

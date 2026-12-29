@@ -9,9 +9,16 @@ import {
 } from "@/components/ui/dialog";
 import { WallpaperTab } from "./wallpaper-tab/WallpaperTab";
 import { GeneralTab } from "./general-tab/GeneralTab";
-import { LayoutGrid, Image as ImageIcon, Settings, Share2 } from "lucide-react";
+import {
+  LayoutGrid,
+  Image as ImageIcon,
+  Settings,
+  Share2,
+  History,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ShareTab } from "./share-tab/ShareTab";
+import { TransferHistoryTab } from "./transfer-tab/TransferHistoryTab";
 import { useUIStore } from "@/stores/ui-store";
 import { SettingTab } from "@/lib/types/settings";
 import type { SettingsSnapshot } from "@/stores/general-store";
@@ -44,6 +51,12 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
       label: "分享管理",
       icon: Share2,
       color: "text-emerald-500",
+    },
+    {
+      id: SettingTab.Transfer,
+      label: "传输记录",
+      icon: History,
+      color: "text-amber-500",
     },
   ];
 
@@ -145,6 +158,7 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
                 />
               )}
               {activeTab === SettingTab.Share && <ShareTab />}
+              {activeTab === SettingTab.Transfer && <TransferHistoryTab />}
               {activeTab !== SettingTab.Wallpaper &&
                 activeTab !== SettingTab.General &&
                 activeTab !== SettingTab.Share && (

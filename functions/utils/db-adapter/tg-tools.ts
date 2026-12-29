@@ -13,6 +13,48 @@ export function buildTgApiUrl(botToken: string, endpoint: string): string {
 }
 
 /**
+ * 删除 Telegram 频道/群消息（真正释放存储）。
+ * 消息不存在或已删除时视为成功；其他错误抛出。
+ */
+export async function deleteTelegramMessage(
+  botToken: string,
+  chatId: string | number | undefined,
+  messageId: number | undefined
+): Promise<boolean> {
+  if (!chatId || !messageId) return false;
+
+  try {
+    const response = await fetch(buildTgApiUrl(botToken, "deleteMessage"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chat_id: chatId,
+        message_id: messageId,
+      }),
+    });
+    const data = await response.json().catch(() => ({}));
+
+    if (response.ok && data?.ok) return true;
+
+    // 消息不存在/已被删除，视为成功
+    const desc = String(data?.description || "");
+    if (
+      desc.includes("message not found") ||
+      desc.includes("message to delete not found") ||
+      desc.includes("Bad Request: message")
+    ) {
+      return true;
+    }
+
+    console.warn("[deleteTelegramMessage] failed:", desc);
+    return false;
+  } catch (error) {
+    console.warn("[deleteTelegramMessage] error:", error);
+    return false;
+  }
+}
+
+/**
  * 构建 Telegram 文件 URL
  */
 export function buildTgFileUrl(botToken: string, filePath: string): string {

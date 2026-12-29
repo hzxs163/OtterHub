@@ -3,7 +3,9 @@ import { FileMetadata } from "@shared/types";
 import { authMiddleware } from "../../middleware/auth";
 import { DBAdapterFactory } from "@utils/db-adapter";
 import { deleteCache, deleteFileCache } from "@utils/cache";
-import { removeFromIndex } from "@utils/webdav-index";
+import { removeFromIndex, addToIndex } from "@utils/webdav-index";
+import { recordTransfer } from "@utils/transfer-history";
+import { TransferStatus, TransferType } from "@shared/types";
 import type { Env } from "../../types/hono";
 import { fail, ok } from "@utils/response";
 
@@ -23,6 +25,9 @@ actionRoutes.post("/:key/toggle-like", authMiddleware, async (c) => {
 
     metadata.liked = !metadata.liked;
     await kv.put(key, value, { metadata });
+
+    // 收藏状态同步到索引
+    await addToIndex(kv, key, metadata);
 
     return ok(c, { liked: metadata.liked });
   } catch (e: any) {
@@ -49,6 +54,14 @@ actionRoutes.delete("/:key", authMiddleware, async (c) => {
     const url = new URL(c.req.url);
     await deleteCache(c.req.raw);
     await deleteFileCache(url.origin, key);
+
+    await recordTransfer(env.oh_file_url, {
+      type: TransferType.Delete,
+      key,
+      fileName: key,
+      fileSize: 0,
+      status: TransferStatus.Success,
+    });
 
     return ok(c, { key }, "File permanently deleted");
   } catch (error: any) {

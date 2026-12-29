@@ -7,9 +7,14 @@ import {
 } from "./shared-utils";
 import { getUniqueFileId } from "../file";
 import { TEMP_CHUNK_TTL } from "types";
-import { TRASH_EXPIRATION_TTL } from "@shared/types";
+import {
+  TRASH_EXPIRATION_TTL,
+  TransferStatus,
+  TransferType,
+} from "@shared/types";
 import { fail } from "@utils/response";
 import { addToIndex } from "@utils/webdav-index";
+import { recordTransfer } from "@utils/transfer-history";
 /**
  * 存储适配器基类
  * 提供通用的分片文件处理逻辑
@@ -89,7 +94,9 @@ export abstract class BaseAdapter implements DBAdapter {
     parentKey: string,
     chunkIndex: number,
     fileName?: string
-  ): Promise<string | { chunkId: string; thumbUrl?: string }>;
+  ): Promise<
+    string | { chunkId: string; thumbUrl?: string; messageId?: number }
+  >;
 
   /**
    * 消费分片（模板方法）
@@ -136,12 +143,14 @@ export abstract class BaseAdapter implements DBAdapter {
 
       let chunkId: string;
       let thumbUrl: string | undefined;
+      let messageId: number | undefined;
 
       if (typeof result === "string") {
         chunkId = result;
       } else {
         chunkId = result.chunkId;
         thumbUrl = result.thumbUrl;
+        messageId = result.messageId;
       }
 
       console.log(`[consumeChunk] Uploaded chunk ${chunkIndex}: ${chunkId}`);
@@ -152,7 +161,8 @@ export abstract class BaseAdapter implements DBAdapter {
         chunkIndex,
         chunkId,
         chunkFile.size,
-        thumbUrl
+        thumbUrl,
+        messageId
       );
 
       // 5. 删除临时 KV
@@ -296,7 +306,8 @@ export abstract class BaseAdapter implements DBAdapter {
     chunkIndex: number,
     chunkId: string,
     chunkSize: number,
-    thumbUrl?: string
+    thumbUrl?: string,
+    messageId?: number
   ): Promise<void> {
     const kv = this.env[this.kvName];
     const maxRetries = 3;
@@ -337,6 +348,7 @@ export abstract class BaseAdapter implements DBAdapter {
           idx: chunkIndex,
           file_id: chunkId,
           size: chunkSize,
+          messageId,
         });
 
         // 如果有缩略图且元数据中没有，则更新
@@ -347,11 +359,18 @@ export abstract class BaseAdapter implements DBAdapter {
         // 5. 写回 KV
         await kv.put(key, JSON.stringify(chunks), { metadata });
 
-        // 分片完成时同步到 WebDAV 索引
+        // 分片完成时同步到全站索引并记录传输历史
         if (
           metadata.chunkInfo.uploadedIndices.length === metadata.chunkInfo.total
         ) {
           await addToIndex(kv, key, metadata);
+          await recordTransfer(kv, {
+            type: TransferType.Upload,
+            key,
+            fileName: metadata.fileName,
+            fileSize: metadata.fileSize,
+            status: TransferStatus.Success,
+          });
         }
 
         console.log(

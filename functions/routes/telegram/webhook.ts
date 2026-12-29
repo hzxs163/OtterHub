@@ -1,9 +1,15 @@
 import { Hono } from "hono";
-import { FileMetadata, MAX_CHUNK_SIZE } from "@shared/types";
+import {
+  FileMetadata,
+  MAX_CHUNK_SIZE,
+  TransferStatus,
+  TransferType,
+} from "@shared/types";
 import type { Env } from "../../types/hono";
 import { authMiddleware } from "../../middleware/auth";
 import { buildKeyId } from "@utils/file";
 import { addToIndex } from "@utils/webdav-index";
+import { recordTransfer } from "@utils/transfer-history";
 import { fail, ok } from "@utils/response";
 import {
   buildTgApiUrl,
@@ -113,10 +119,19 @@ telegramWebhookRoutes.post("/webhook", async (c) => {
     thumbUrl: media.previewFileId
       ? `/file/${media.previewFileId}/thumb`
       : undefined,
+    messageId: media.messageId || message.message_id,
+    chatId: message.chat?.id,
   };
 
   await c.env.oh_file_url.put(key, "", { metadata });
   await addToIndex(c.env.oh_file_url, key, metadata);
+  await recordTransfer(c.env.oh_file_url, {
+    type: TransferType.Upload,
+    key,
+    fileName: media.fileName,
+    fileSize: media.fileSize,
+    status: TransferStatus.Success,
+  });
 
   if (shouldNotify) {
     const noticeResult = await sendTelegramUploadNotice(c.env.TG_BOT_TOKEN, {

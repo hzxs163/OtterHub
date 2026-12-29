@@ -1,9 +1,16 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { zValidator } from "@hono/zod-validator";
-import { FileMetadata, FileTag, MAX_FILENAME_LENGTH } from "@shared/types";
+import {
+  FileMetadata,
+  FileTag,
+  MAX_FILENAME_LENGTH,
+  TransferStatus,
+  TransferType,
+} from "@shared/types";
 import { DBAdapterFactory } from "@utils/db-adapter";
 import { addToIndex } from "@utils/webdav-index";
+import { recordTransfer } from "@utils/transfer-history";
 import { proxyGet } from "@utils/proxy";
 import type { Env } from "../../types/hono";
 import { fail, ok } from "@utils/response";
@@ -86,6 +93,13 @@ urlUploadRoutes.post(
         mimeType
       );
       await addToIndex(c.env.oh_file_url, key, metadata);
+      await recordTransfer(c.env.oh_file_url, {
+        type: TransferType.Upload,
+        key,
+        fileName: metadata.fileName,
+        fileSize: metadata.fileSize,
+        status: TransferStatus.Success,
+      });
       return ok(c, { key, fileSize });
     } catch (error: any) {
       console.error("Remote upload error:", error);
