@@ -102,6 +102,26 @@ OtterHub 是一个 **为个人使用场景定制** 的私人云盘方案：
 > KV 是最终一致的：上传后立刻 `PROPFIND` 可能短暂看不到新文件。
 > 若索引与 KV 不一致（漂移），可手动重建：`POST /webdav/rebuild`，body 为 `{"type":"img"}`（可分页传 `cursor`）。
 
+<details>
+<summary>索引自愈与定时重建</summary>
+
+索引在每次写入时增量维护，另有两层自愈：
+
+1. **自动步进重建**：`/file/list`（索引模式）与 WebDAV `PROPFIND` 响应后，会用 `waitUntil` 后台触发 `selfHealStep`。距离上次全量重建超过 6 小时（或上次未完成）时，每次最多重建一页（约 40 个键），通过游标跨请求推进，不阻塞响应，也控制在免费版 50 subrequest/请求 内。
+2. **定时重建（推荐开启）**：在 Cloudflare 后台为该 Pages 项目配置 Cron Trigger，调用 `scheduled` 函数，每次触发推进 5 页。
+
+**Cron Trigger 配置步骤**（代码已就位，只需在面板上点一次）：
+
+1. 进入 Cloudflare Dashboard → 你的 Pages 项目 → **Triggers** → **Cron Triggers**
+2. 点击 **Add cron trigger**
+3. Function 选择 `scheduled`
+4. Cron expression 填 `0 3 * * *`（每天北京时间 11:00 重建一次；按需调整）
+5. 保存
+
+> 定时任务只是兜底；日常增量维护 + 读取时的自动步进已覆盖绝大多数场景。
+
+</details>
+
 OpenList 添加存储示例：
 
 ```
