@@ -16,6 +16,7 @@ import {
   AlertCircle,
   Sparkles,
   Webhook,
+  Eraser,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -42,6 +43,7 @@ import { SafeModeToggle } from "@/components/SafeModeToggle";
 import { ImageLoadModeToggle } from "@/components/ImageLoadModeToggle";
 import { ImageLoadMode } from "@shared/types";
 import { telegramWebhookApi } from "@/lib/api/telegram";
+import { clearCache } from "@/lib/api";
 
 const SettingCard = ({ icon: Icon, iconColor, title, desc, children }: any) => (
   <Card className="border border-border/40 shadow-sm bg-muted/10 backdrop-blur-sm rounded-2xl overflow-hidden">
@@ -107,6 +109,19 @@ export function GeneralTab({
   const [currentDir, setCurrentDir] = useState<string | null>(null);
   const [isDirLoading, setIsDirLoading] = useState(false);
   const [supportsFsApi, setSupportsFsApi] = useState(false);
+  const [isClearingCache, setIsClearingCache] = useState(false);
+
+  const handleClearCache = async () => {
+    setIsClearingCache(true);
+    try {
+      const deleted = await clearCache();
+      toast.success(`已清除 ${deleted} 条缓存`);
+    } catch {
+      toast.error("清除缓存失败");
+    } finally {
+      setIsClearingCache(false);
+    }
+  };
   const dataSaverThreshold = store?.dataSaverThreshold;
 
   // 初始化 FsApi & 读取目录
@@ -458,6 +473,36 @@ export function GeneralTab({
                 )}
               </div>
             </SettingItem>
+          </div>
+        </SettingCard>
+
+        {/* 3.5 缓存管理 */}
+        <SettingCard
+          icon={Eraser}
+          iconColor="text-violet-500"
+          title="缓存管理"
+          desc="清除浏览器/边缘缓存的文件响应"
+        >
+          <div className="flex items-center justify-between">
+            <p className="text-xs text-muted-foreground">
+              文件预览缓存 7 天、缩略图 1
+              天。文件更新后如预览不刷新，可手动清除。
+            </p>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleClearCache}
+              disabled={isClearingCache}
+              className="h-9 shrink-0"
+            >
+              <RefreshCw
+                className={cn(
+                  "h-4 w-4 mr-2",
+                  isClearingCache && "animate-spin"
+                )}
+              />
+              清除缓存
+            </Button>
           </div>
         </SettingCard>
 

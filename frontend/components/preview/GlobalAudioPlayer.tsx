@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { usePreviewStore } from "@/stores/preview-store";
-import { getFileUrl } from "@/lib/api";
+import { getFileUrl, API_URL } from "@/lib/api";
 import { Music, Minus, X, Play, Pause } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -44,6 +44,11 @@ export function GlobalAudioPlayer() {
   if (!activeFile) return null;
 
   const url = getFileUrl(activeFile.name);
+  const coverUrl =
+    typeof activeFile.metadata?.thumbUrl === "string" &&
+    activeFile.metadata.thumbUrl.length > 0
+      ? `${API_URL}${activeFile.metadata.thumbUrl}`
+      : undefined;
 
   const togglePlay = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -91,10 +96,18 @@ export function GlobalAudioPlayer() {
             </Button>
           </div>
 
-          {/* Visual Icon */}
-          <div className="w-24 h-24 rounded-2xl bg-primary/10 flex items-center justify-center text-primary shadow-inner mt-2">
-            <Music className="w-10 h-10" strokeWidth={1.5} />
-          </div>
+          {/* Visual Icon / 封面 */}
+          {coverUrl ? (
+            <img
+              src={coverUrl}
+              alt={activeFile.metadata?.fileName || "封面"}
+              className="w-24 h-24 rounded-2xl object-cover shadow-inner mt-2"
+            />
+          ) : (
+            <div className="w-24 h-24 rounded-2xl bg-primary/10 flex items-center justify-center text-primary shadow-inner mt-2">
+              <Music className="w-10 h-10" strokeWidth={1.5} />
+            </div>
+          )}
 
           {/* File Info */}
           <div className="text-center px-4 w-full">

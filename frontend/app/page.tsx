@@ -15,10 +15,14 @@ import { ViewMode } from "@/lib/types";
 import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
 import { FloatingActionButton } from "@/components/FloatingActionButton";
+import { useFileEvents } from "@/hooks/use-file-events";
 
 export default function OtterHubPage() {
   const activeItems = useActiveItems();
   const hasAnySelection = useHasAnySelection();
+
+  // 监听服务端推送，文件变化时自动刷新列表
+  useFileEvents();
 
   const { fetchNextPage } = useFileDataStore();
   const { viewMode } = useFileUIStore();
@@ -28,7 +32,7 @@ export default function OtterHubPage() {
   const showBatchBar = hasAnySelection && isListOrGrid;
 
   const isEmpty = activeItems.length === 0;
-  
+
   useEffect(() => {
     fetchNextPage().catch((error) => {
       console.error("[OtterHubPage] fetch files failed:", error);

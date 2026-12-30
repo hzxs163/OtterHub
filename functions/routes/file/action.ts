@@ -5,6 +5,7 @@ import { DBAdapterFactory } from "@utils/db-adapter";
 import { deleteCache, deleteFileCache } from "@utils/cache";
 import { removeFromIndex, addToIndex } from "@utils/webdav-index";
 import { recordTransfer } from "@utils/transfer-history";
+import { broadcastFilesChanged } from "@utils/sse";
 import { TransferStatus, TransferType } from "@shared/types";
 import type { Env } from "../../types/hono";
 import { fail, ok } from "@utils/response";
@@ -66,6 +67,7 @@ actionRoutes.delete("/:key", authMiddleware, async (c) => {
       fileSize: metadata?.fileSize || 0,
       status: TransferStatus.Success,
     });
+    broadcastFilesChanged(undefined, "delete");
 
     return ok(c, { key, tgDeleted }, "File permanently deleted");
   } catch (error: any) {

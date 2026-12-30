@@ -8,6 +8,7 @@ import {
 import { DBAdapterFactory } from "@utils/db-adapter";
 import { addToIndex } from "@utils/webdav-index";
 import { recordTransfer } from "@utils/transfer-history";
+import { broadcastFilesChanged } from "@utils/sse";
 import type { Env } from "../../types/hono";
 import { fail, ok } from "@utils/response";
 import { normalizeUploadTags, parseUploadTags } from "@utils/upload-tags";
@@ -57,6 +58,7 @@ singleUploadRoutes.post("/", async (c) => {
       fileSize: metadata.fileSize,
       status: TransferStatus.Success,
     });
+    broadcastFilesChanged(undefined, "upload");
     return ok(c, key);
   } catch (error: any) {
     console.error("Upload error:", error);

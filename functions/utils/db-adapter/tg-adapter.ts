@@ -1,5 +1,9 @@
 import { BaseAdapter } from "./base-adapter";
-import { getTextFromCache, putTextToCache } from "@utils/cache";
+import {
+  getTextFromCache,
+  putTextToCache,
+  FILE_CACHE_MAX_AGE,
+} from "@utils/cache";
 import { failResponse } from "@utils/response";
 import { encodeContentDisposition } from "../common";
 import { buildKeyId, getFileIdFromKey, getContentTypeByExt } from "../file";
@@ -45,9 +49,10 @@ export class TGAdapter extends BaseAdapter {
     fileId: string,
     forceRefresh: boolean = false
   ): Promise<string | null> {
+    const kv = this.env[this.kvName];
     if (!forceRefresh) {
       try {
-        const cachedPath = await getTextFromCache("tgpath", fileId);
+        const cachedPath = await getTextFromCache(kv, "tgpath", fileId);
         if (cachedPath) {
           return cachedPath;
         }
@@ -63,7 +68,7 @@ export class TGAdapter extends BaseAdapter {
     if (!filePath) return null;
 
     try {
-      await putTextToCache("tgpath", fileId, filePath, 3300);
+      await putTextToCache(kv, "tgpath", fileId, filePath, 3300);
     } catch (error) {
       console.warn(
         `[TGAdapter] Cache write failed for fileId: ${fileId}`,
@@ -320,7 +325,7 @@ export class TGAdapter extends BaseAdapter {
         "Content-Disposition",
         encodeContentDisposition(metadata.fileName)
       );
-      headers.set("Cache-Control", "public, max-age=3600");
+      headers.set("Cache-Control", `public, max-age=${FILE_CACHE_MAX_AGE}`);
       headers.set("Accept-Ranges", "bytes");
 
       const range = req?.headers.get("Range") || null;
@@ -540,7 +545,7 @@ export class TGAdapter extends BaseAdapter {
           : {}),
         "Content-Length": String(end - start + 1),
         "Content-Disposition": encodeContentDisposition(metadata.fileName),
-        "Cache-Control": "public, max-age=3600",
+        "Cache-Control": `public, max-age=${FILE_CACHE_MAX_AGE}`,
         "Accept-Ranges": "bytes",
       },
     });

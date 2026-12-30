@@ -325,3 +325,21 @@ export async function analyzeImage(
   );
   return unwrap<{ desc: string }>(res);
 }
+
+/**
+ * 检查视频是否存在同名字幕
+ */
+export async function hasSubtitle(key: string): Promise<boolean> {
+  return unwrap<{ hasSubtitle: boolean }>(
+    client.file[":key"].subtitle["has-subtitle"].$get({
+      param: { key },
+    })
+  ).then((d) => d.hasSubtitle);
+}
+
+/**
+ * 清空 HTTP 响应缓存
+ */
+export async function clearCache(): Promise<number> {
+  return unwrap<number>(client.cache.clear.$post());
+}

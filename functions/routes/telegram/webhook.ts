@@ -10,6 +10,7 @@ import { authMiddleware } from "../../middleware/auth";
 import { buildKeyId } from "@utils/file";
 import { addToIndex } from "@utils/webdav-index";
 import { recordTransfer } from "@utils/transfer-history";
+import { broadcastFilesChanged } from "@utils/sse";
 import { fail, ok } from "@utils/response";
 import {
   buildTgApiUrl,
@@ -132,6 +133,7 @@ telegramWebhookRoutes.post("/webhook", async (c) => {
     fileSize: media.fileSize,
     status: TransferStatus.Success,
   });
+  broadcastFilesChanged(media.fileType, "telegram");
 
   if (shouldNotify) {
     const noticeResult = await sendTelegramUploadNotice(c.env.TG_BOT_TOKEN, {

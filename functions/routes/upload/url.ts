@@ -11,6 +11,7 @@ import {
 import { DBAdapterFactory } from "@utils/db-adapter";
 import { addToIndex } from "@utils/webdav-index";
 import { recordTransfer } from "@utils/transfer-history";
+import { broadcastFilesChanged } from "@utils/sse";
 import { proxyGet } from "@utils/proxy";
 import type { Env } from "../../types/hono";
 import { fail, ok } from "@utils/response";
@@ -100,6 +101,7 @@ urlUploadRoutes.post(
         fileSize: metadata.fileSize,
         status: TransferStatus.Success,
       });
+      broadcastFilesChanged(undefined, "upload");
       return ok(c, { key, fileSize });
     } catch (error: any) {
       console.error("Remote upload error:", error);

@@ -1,12 +1,31 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePreviewStore } from "@/stores/preview-store";
-import { API_URL, getFileUrl } from "@/lib/api";
-import { Minus, X, Video as VideoIcon } from "lucide-react";
+import { API_URL, getFileUrl, hasSubtitle } from "@/lib/api";
+import { Minus, X, Video as VideoIcon, Captions, Cast } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { toast } from "sonner";
 import { DraggablePreviewBookmark } from "./DraggablePreviewBookmark";
+
+declare global {
+  interface Window {
+    cast?: any;
+  }
+}
+
+const loadCastSdk = () =>
+  new Promise<void>((resolve) => {
+    if (typeof window === "undefined") return resolve();
+    if ((window as any).cast?.framework) return resolve();
+    const s = document.createElement("script");
+    s.src =
+      "https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1";
+    s.onload = () => resolve();
+    s.onerror = () => resolve();
+    document.head.appendChild(s);
+  });
 
 export function GlobalVideoPlayer() {
   const { audio, video, text, minimize, maximize, close } = usePreviewStore();
@@ -14,6 +33,8 @@ export function GlobalVideoPlayer() {
   const viewState = video?.viewState;
 
   const videoRef = useRef<HTMLVideoElement>(null);
+  const [subtitleUrl, setSubtitleUrl] = useState<string>();
+  const [subtitlesOn, setSubtitlesOn] = useState(false);
 
   // Pause on minimize
   useEffect(() => {
@@ -25,6 +46,54 @@ export function GlobalVideoPlayer() {
       videoRef.current.pause();
     }
   }, [viewState]);
+
+  // 检测同名字幕
+  useEffect(() => {
+    setSubtitleUrl(undefined);
+    setSubtitlesOn(false);
+    if (!activeFile) return;
+
+    let cancelled = false;
+    hasSubtitle(activeFile.name)
+      .then((found) => {
+        if (cancelled || !found) return;
+        setSubtitleUrl(`${API_URL}/file/${activeFile.name}/subtitle`);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [activeFile?.name]);
+
+  const castVideo = async () => {
+    if (!activeFile) return;
+    try {
+      await loadCastSdk();
+      const cast = (window as any).cast;
+      if (!cast) {
+        toast.error("Chromecast SDK 加载失败");
+        return;
+      }
+      const context = cast.framework.CastContext.getInstance();
+      context.setOptions({
+        receiverApplicationId: cast.media.DEFAULT_MEDIA_RECEIVER_APP_ID,
+        autoJoinPolicy: cast.framework.AutoJoinPolicy.ORIGIN_SCOPED,
+      });
+      await context.requestSession();
+      const mediaInfo = new cast.framework.messages.MediaInformation({
+        contentId: getFileUrl(activeFile.name),
+        contentType: "video/mp4",
+        metadata: new cast.framework.messages.GenericMediaMetadata({
+          title: activeFile.metadata?.fileName,
+        }),
+      });
+      const request = new cast.framework.messages.LoadRequest(mediaInfo);
+      await context.getPlayerManager().load(request);
+      toast.success("已发送到 Chromecast");
+    } catch (e: any) {
+      toast.error(`投屏失败: ${e?.message || "未知错误"}`);
+    }
+  };
 
   if (!activeFile) return null;
 
@@ -56,6 +125,29 @@ export function GlobalVideoPlayer() {
               {activeFile.metadata?.fileName}
             </h3>
             <div className="flex gap-2 pointer-events-auto">
+              {subtitleUrl && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className={cn(
+                    "text-white hover:bg-white/20",
+                    subtitlesOn && "text-primary"
+                  )}
+                  onClick={() => setSubtitlesOn((v) => !v)}
+                  title="字幕"
+                >
+                  <Captions className="h-5 w-5" />
+                </Button>
+              )}
+              <Button
+                variant="ghost"
+                size="icon"
+                className="text-white hover:bg-white/20"
+                onClick={() => void castVideo()}
+                title="投屏到 Chromecast"
+              >
+                <Cast className="h-5 w-5" />
+              </Button>
               <Button
                 variant="ghost"
                 size="icon"
@@ -87,7 +179,17 @@ export function GlobalVideoPlayer() {
               autoPlay
               playsInline
               className="w-full h-full object-contain outline-none"
-            />
+            >
+              {subtitleUrl && (
+                <track
+                  kind="subtitles"
+                  srcLang="zh"
+                  label="字幕"
+                  src={subtitleUrl}
+                  default={subtitlesOn}
+                />
+              )}
+            </video>
           </div>
         </div>
       </div>

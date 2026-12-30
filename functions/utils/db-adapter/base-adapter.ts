@@ -15,6 +15,7 @@ import {
 import { fail } from "@utils/response";
 import { addToIndex } from "@utils/webdav-index";
 import { recordTransfer } from "@utils/transfer-history";
+import { broadcastFilesChanged } from "@utils/sse";
 /**
  * 存储适配器基类
  * 提供通用的分片文件处理逻辑
@@ -371,6 +372,7 @@ export abstract class BaseAdapter implements DBAdapter {
             fileSize: metadata.fileSize,
             status: TransferStatus.Success,
           });
+          broadcastFilesChanged(undefined, "upload");
         }
 
         console.log(

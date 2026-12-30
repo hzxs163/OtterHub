@@ -4,6 +4,7 @@ import { FileMetadata, trashPrefix } from "@shared/types";
 import { DBAdapterFactory } from "@utils/db-adapter";
 import { deleteCache, deleteFileCache } from "@utils/cache";
 import { addToIndex, removeFromIndex } from "@utils/webdav-index";
+import { broadcastFilesChanged } from "@utils/sse";
 import { extractKeyFromTrash } from "@utils/db-adapter/shared-utils";
 import type { Env } from "../types/hono";
 import { authMiddleware } from "../middleware/auth";
@@ -46,6 +47,7 @@ trashRoutes.post("/:key/move", async (c) => {
     const url = new URL(c.req.url);
     await deleteCache(c.req.raw);
     await deleteFileCache(url.origin, key);
+    broadcastFilesChanged(undefined, "trash");
 
     return ok(c, key, "File moved to trash");
   } catch (error: any) {
@@ -68,6 +70,7 @@ trashRoutes.post("/:key/restore", async (c) => {
       await addToIndex(c.env.oh_file_url, realKey, metadata);
     }
     await removeFromIndex(c.env.oh_file_url, trashKey);
+    broadcastFilesChanged(undefined, "restore");
 
     return ok(c, trashKey, "File restored successfully");
   } catch (error: any) {
