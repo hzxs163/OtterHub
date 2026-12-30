@@ -48,7 +48,7 @@ actionRoutes.delete("/:key", authMiddleware, async (c) => {
     const { metadata } =
       (await env.oh_file_url.getWithMetadata<FileMetadata>(key)) || {};
 
-    const { isDeleted } = await db.delete(key);
+    const { isDeleted, tgDeleted } = await db.delete(key);
     if (!isDeleted) {
       return c.json({ success: false, message: "Failed to delete file" }, 404);
     }
@@ -67,7 +67,7 @@ actionRoutes.delete("/:key", authMiddleware, async (c) => {
       status: TransferStatus.Success,
     });
 
-    return ok(c, { key }, "File permanently deleted");
+    return ok(c, { key, tgDeleted }, "File permanently deleted");
   } catch (error: any) {
     console.error("Delete file error:", error);
     return fail(c, `Failed to delete file: ${error.message}`, 500);

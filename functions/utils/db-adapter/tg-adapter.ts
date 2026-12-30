@@ -125,7 +125,9 @@ export class TGAdapter extends BaseAdapter {
     }
 
     // 记录 TG 消息定位信息，用于真正删除频道消息
-    metadata.messageId = result.data?.message_id ?? undefined;
+    // Bot API 返回结构为 { ok, result: { message_id, ... } }
+    metadata.messageId =
+      result.data?.result?.message_id ?? result.data?.message_id ?? undefined;
     metadata.chatId = this.env.TG_CHAT_ID;
 
     // 使用 Telegram 返回的实际文件大小（sendPhoto 会压缩图片）
@@ -269,8 +271,8 @@ export class TGAdapter extends BaseAdapter {
     }
 
     const messageId =
-      typeof result.data?.message_id === "number"
-        ? result.data.message_id
+      typeof result.data?.result?.message_id === "number"
+        ? result.data.result.message_id
         : undefined;
 
     return { chunkId, thumbUrl, messageId };
@@ -544,7 +546,9 @@ export class TGAdapter extends BaseAdapter {
     });
   }
 
-  async delete(key: string): Promise<{ isDeleted: boolean }> {
+  async delete(
+    key: string
+  ): Promise<{ isDeleted: boolean; tgDeleted?: boolean }> {
     try {
       // 先删除 Telegram 频道里的消息，真正释放存储；
       // 失败不阻塞 KV 清理（下次删除会重试）。
@@ -553,6 +557,7 @@ export class TGAdapter extends BaseAdapter {
       const { metadata, value } = await kv.getWithMetadata(key);
 
       const chatId = metadata?.chatId ?? this.env.TG_CHAT_ID;
+      let tgDeleted = false;
 
       if (metadata?.chunkInfo && isChunk) {
         // 分片文件：逐个删除分片消息
@@ -562,18 +567,27 @@ export class TGAdapter extends BaseAdapter {
         } catch (e) {
           console.error(`[delete] Failed to parse chunks for ${key}:`, e);
         }
+        tgDeleted = true;
         for (const chunk of chunks) {
-          await deleteTelegramMessage(
-            this.env.TG_BOT_TOKEN,
-            chatId,
-            chunk.messageId
-          );
+          if (
+            !(await deleteTelegramMessage(
+              this.env.TG_BOT_TOKEN,
+              chatId,
+              chunk.messageId
+            ))
+          ) {
+            tgDeleted = false;
+          }
         }
       } else if (metadata?.messageId) {
-        await deleteTelegramMessage(
+        tgDeleted = await deleteTelegramMessage(
           this.env.TG_BOT_TOKEN,
           chatId,
           metadata.messageId
+        );
+      } else {
+        console.warn(
+          `[delete] No messageId stored for ${key}; TG message cannot be deleted`
         );
       }
 
@@ -581,7 +595,7 @@ export class TGAdapter extends BaseAdapter {
       // 只从KV存储中删除文件信息
       await kv.delete(key);
 
-      return { isDeleted: true };
+      return { isDeleted: true, tgDeleted };
     } catch (error) {
       return { isDeleted: false };
     }
