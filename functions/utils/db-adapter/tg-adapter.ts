@@ -27,6 +27,7 @@ import {
   getTgImageVariantIds,
   getTgFileSize,
   getVideoThumbId,
+  getAudioThumbId,
   resolveFileDescriptor,
   buildTgApiUrl,
   buildTgFileUrl,
@@ -147,6 +148,13 @@ export class TGAdapter extends BaseAdapter {
     }
     if (fileType === FileType.Video) {
       const thumbFileId = getVideoThumbId(result.data);
+      if (thumbFileId) {
+        metadata.thumbUrl = `/file/${thumbFileId}/thumb`;
+      }
+    }
+    // 音频带内嵌封面时，Telegram 会返回 audio.thumbnail
+    if (fileType === FileType.Audio) {
+      const thumbFileId = getAudioThumbId(result.data);
       if (thumbFileId) {
         metadata.thumbUrl = `/file/${thumbFileId}/thumb`;
       }

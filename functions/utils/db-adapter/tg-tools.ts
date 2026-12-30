@@ -334,6 +334,19 @@ export function getVideoThumbId(response: any): string | null {
 }
 
 /**
+ * 提取 Telegram 音频缩略图 file_id。
+ * 仅当音频带内嵌封面时，sendAudio 返回的 audio.thumbnail 才存在。
+ */
+export function getAudioThumbId(response: any): string | null {
+  if (!response?.ok || !response?.result) return null;
+
+  const result = response.result;
+  if (!result.audio) return null;
+
+  return result.audio.thumbnail?.file_id || result.audio.thumb?.file_id || null;
+}
+
+/**
  * 从 Telegram 上传响应中提取实际文件大小。
  * - sendPhoto: 取 photo 数组中最大变体的 file_size
  * - sendDocument/sendVideo/sendAudio: 取对应对象的 file_size
