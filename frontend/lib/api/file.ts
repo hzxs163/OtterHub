@@ -108,7 +108,8 @@ export async function uploadFile(file: File, nsfw?: boolean): Promise<string> {
 export async function uploadFileWithProgress(
   file: File,
   options: SingleUploadPayload,
-  onProgress?: (p: UploadProgress) => void
+  onProgress?: (p: UploadProgress) => void,
+  cover?: Blob
 ): Promise<string> {
   const form = new FormData();
   form.append("file", file);
@@ -116,6 +117,9 @@ export async function uploadFileWithProgress(
   form.append("tags", JSON.stringify(options.tags ?? []));
   if (options.customTags && options.customTags.length > 0) {
     form.append("customTags", JSON.stringify(options.customTags));
+  }
+  if (cover) {
+    form.append("cover", cover, "cover.jpg");
   }
 
   const url = `${API_URL}/upload`;

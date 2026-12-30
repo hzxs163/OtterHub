@@ -45,6 +45,31 @@ singleUploadRoutes.post("/", async (c) => {
         .customTags,
     };
 
+    // 音频内嵌封面：前端提取后作为 cover 一并上传，
+    // 封面单独存为图片并关联到音频的 thumbUrl（不进入文件列表索引）
+    const coverFile = formData.get("cover");
+    let thumbUrl: string | undefined;
+    if (coverFile instanceof File && coverFile.size > 0) {
+      const ext = coverFile.name.split(".").pop()?.toLowerCase() || "jpg";
+      const coverMeta: FileMetadata = {
+        fileName: `${fileName}_cover.${ext}`,
+        fileSize: coverFile.size,
+        uploadedAt: Date.now(),
+        liked: false,
+        tags: [],
+      };
+      const { key: coverKey } = await dbAdapter.uploadFile(
+        coverFile,
+        coverMeta,
+        c.executionCtx.waitUntil.bind(c.executionCtx)
+      );
+      thumbUrl = `/file/${coverKey}`;
+    }
+
+    if (thumbUrl) {
+      metadata.thumbUrl = thumbUrl;
+    }
+
     const { key } = await dbAdapter.uploadFile(
       uploadFile,
       metadata,

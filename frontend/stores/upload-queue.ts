@@ -7,6 +7,7 @@ import {
   uploadFileWithProgress,
 } from "@/lib/api";
 import { getFileType, getMissingChunkIndices, processBatch } from "@/lib/utils";
+import { extractAudioCover } from "@/lib/utils/audio-cover";
 import { nsfwDetector } from "@/lib/nsfw-detector";
 import { useGeneralSettingsStore } from "./general-store";
 import { useFileDataStore } from "./file";
@@ -80,6 +81,16 @@ export const useUploadQueueStore = create<UploadQueueState>()((set, get) => {
       ? await nsfwDetector.isUnsafeImg(task.file)
       : false;
 
+    // 音频：尝试提取内嵌封面，一并上传
+    let cover: Blob | undefined;
+    if (task.fileType === FileType.Audio) {
+      try {
+        cover = (await extractAudioCover(task.file)) ?? undefined;
+      } catch {
+        cover = undefined;
+      }
+    }
+
     const key = await uploadFileWithProgress(
       task.file,
       {
@@ -87,7 +98,8 @@ export const useUploadQueueStore = create<UploadQueueState>()((set, get) => {
         tags: defaultUploadTags,
         customTags: defaultCustomTags,
       },
-      (p) => updateTask(task.id, { progress: p.percent })
+      (p) => updateTask(task.id, { progress: p.percent }),
+      cover
     );
 
     updateTask(task.id, {
