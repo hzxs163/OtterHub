@@ -51,7 +51,8 @@ export async function getFromCache(request: Request): Promise<Response | null> {
 export async function putToCache(
   request: Request,
   response: Response,
-  type: keyof typeof CACHE_CONFIG
+  type: keyof typeof CACHE_CONFIG,
+  kv?: KVLike
 ) {
   // 忽略非成功状态和 Cache API 不支持的 206 状态
   if (!response.ok || response.status === 206) return;
@@ -69,7 +70,18 @@ export async function putToCache(
     headers: newHeaders,
   });
 
-  await (await getCache()).put(createCacheKey(request), cachedResp);
+  const cacheKey = createCacheKey(request);
+  await (await getCache()).put(cacheKey, cachedResp);
+
+  // 记录缓存 URL 到清单，供清除时使用
+  // （Cache.keys() 在部分环境不可用）
+  if (kv) {
+    try {
+      await recordCacheUrl(kv, cacheKey.url);
+    } catch (error) {
+      console.warn("[cache] recordCacheUrl failed:", error);
+    }
+  }
 }
 
 export async function deleteCache(request: Request) {
@@ -80,23 +92,65 @@ export async function deleteFileCache(origin: string, key: string) {
   await (await getCache()).delete(createCacheKey(`${origin}/file/${key}`));
 }
 
-/** 清空全部 HTTP 响应缓存。返回删除条数；本地 dev 不支持 keys() 时返回 -1 */
-export async function clearAllCache(): Promise<number> {
+// ==========================================
+// 缓存 URL 清单（KV，用于清除）
+// ==========================================
+
+const CACHE_URLS_KEY = "oh:cache-urls";
+
+async function readCacheUrls(kv: KVLike): Promise<string[]> {
+  const raw = await kv.get(CACHE_URLS_KEY);
+  if (!raw) return [];
+  try {
+    return JSON.parse(raw) as string[];
+  } catch {
+    return [];
+  }
+}
+
+async function recordCacheUrl(kv: KVLike, url: string): Promise<void> {
+  const urls = await readCacheUrls(kv);
+  if (urls.includes(url)) return;
+  urls.push(url);
+  // 清单本身也有上限，避免无限增长
+  while (urls.length > 5000) urls.shift();
+  await kv.put(CACHE_URLS_KEY, JSON.stringify(urls));
+}
+
+/**
+ * 清空全部 HTTP 响应缓存。
+ * 优先按 KV 清单逐条删除；清单为空时回退到 Cache.keys()。
+ * 返回删除条数。
+ */
+export async function clearAllCache(kv?: KVLike): Promise<number> {
   const cache = await getCache();
+  let deleted = 0;
+
+  if (kv) {
+    const urls = await readCacheUrls(kv);
+    for (const url of urls) {
+      if (await cache.delete(createCacheKey(url))) {
+        deleted++;
+      }
+    }
+    await kv.put(CACHE_URLS_KEY, JSON.stringify([]));
+    // 同时清空命名空间缓存清单
+    for (const ns of ["tgpath"]) {
+      await kv.put(`${NS_MANIFEST_PREFIX}${ns}`, "[]");
+    }
+    return deleted;
+  }
+
   try {
     const keys = await cache.keys();
-    let deleted = 0;
     for (const req of keys) {
       if (await cache.delete(req)) deleted++;
     }
-    return deleted;
   } catch (error) {
-    console.warn(
-      "[cache] clearAllCache failed (Cache.keys unsupported?):",
-      error
-    );
+    console.warn("[cache] clearAllCache failed:", error);
     return -1;
   }
+  return deleted;
 }
 
 // ==========================================
