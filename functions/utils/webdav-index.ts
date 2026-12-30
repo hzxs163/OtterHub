@@ -71,7 +71,10 @@ export function isReadable(metadata: FileMetadata | null): boolean {
   return true;
 }
 
-function toEntry(key: string, metadata: FileMetadata): WebdavIndexEntry {
+function toEntry(key: string, metadata: FileMetadata): WebdavIndexEntry | null {
+  // 隐藏条目（如音频内嵌封面）不进索引
+  if (metadata.hidden) return null;
+
   const name = metadata.fileName || key;
   const ext = name.includes(".") ? name.split(".").pop()! : "";
   return {
@@ -125,6 +128,14 @@ export async function addToIndex(
 
   const entries = await readIndex(kv, type);
   const entry = toEntry(key, metadata);
+  if (!entry) {
+    // 隐藏条目：确保索引里没有它
+    const filtered = entries.filter((e) => e.key !== key);
+    if (filtered.length !== entries.length) {
+      await writeIndex(kv, type, sortEntries(filtered));
+    }
+    return;
+  }
   const idx = entries.findIndex((e) => e.key === key);
   if (idx >= 0) {
     entries[idx] = entry;
@@ -163,7 +174,12 @@ export async function rebuildIndexPage(
       map.delete(k.name);
       continue;
     }
-    map.set(k.name, toEntry(k.name, metadata));
+    const entry = toEntry(k.name, metadata);
+    if (entry) {
+      map.set(k.name, entry);
+    } else {
+      map.delete(k.name);
+    }
   }
 
   await writeIndex(kv, type, sortEntries([...map.values()]));

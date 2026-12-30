@@ -53,6 +53,8 @@ export type FileMetadata = {
   // Telegram 消息定位信息（用于真正删除频道消息）
   messageId?: number;
   chatId?: string | number;
+  /** 隐藏条目（如音频内嵌封面），不进文件列表索引 */
+  hidden?: boolean;
 };
 
 export enum FileTag {

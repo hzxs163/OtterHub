@@ -57,6 +57,7 @@ singleUploadRoutes.post("/", async (c) => {
         uploadedAt: Date.now(),
         liked: false,
         tags: [],
+        hidden: true,
       };
       const { key: coverKey } = await dbAdapter.uploadFile(
         coverFile,
