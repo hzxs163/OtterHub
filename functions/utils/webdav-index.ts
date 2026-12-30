@@ -176,6 +176,127 @@ export async function rebuildIndexPage(
 }
 
 // ==========================================
+// 索引自愈（漂移检测 + 后台重建）
+// ==========================================
+
+const INDEX_STATE_KEY = "oh:index:state";
+/** 距离上次全量重建超过该时长则触发自愈（毫秒） */
+const SELF_HEAL_TTL = 6 * 60 * 60 * 1000; // 6 小时
+/** 每次自愈最多处理一页，控制在免费版 50 subrequest 内 */
+const SELF_HEAL_PAGE = 40;
+
+type IndexState = {
+  lastReconcile?: number;
+  /** 进行中的重建游标 */
+  cursor?: { type: FileType; cursor?: string };
+};
+
+const RECONCILE_TYPES: FileType[] = [
+  FileType.Image,
+  FileType.Audio,
+  FileType.Video,
+  FileType.Document,
+  FileType.Trash,
+];
+
+async function readIndexState(kv: KVLike): Promise<IndexState> {
+  const raw = await kv.get(INDEX_STATE_KEY);
+  if (!raw) return {};
+  try {
+    return JSON.parse(raw) as IndexState;
+  } catch {
+    return {};
+  }
+}
+
+async function writeIndexState(kv: KVLike, state: IndexState): Promise<void> {
+  await kv.put(INDEX_STATE_KEY, JSON.stringify(state));
+}
+
+/**
+ * 步进式自愈：每次调用最多重建一页（约 40 个键），
+ * 通过游标跨多次请求推进，避免单次请求超过免费版
+ * 50 subrequest 限制。
+ *
+ * 触发时机：
+ * - 距离上次全量重建超过 SELF_HEAL_TTL；
+ * - 或上次重建未完成（游标还在）。
+ *
+ * 供读取路径在响应后用 waitUntil 后台调用，不阻塞响应。
+ */
+export async function selfHealStep(
+  kv: KVLike
+): Promise<{ worked: boolean; done: boolean }> {
+  const state = await readIndexState(kv);
+
+  // 还有未完成的重建 → 继续
+  let type = state.cursor?.type;
+  let cursor = state.cursor?.cursor;
+
+  if (!type) {
+    // 判断是否到期需要新一轮重建
+    if (
+      state.lastReconcile &&
+      Date.now() - state.lastReconcile <= SELF_HEAL_TTL
+    ) {
+      return { worked: false, done: true };
+    }
+    type = RECONCILE_TYPES[0];
+    cursor = undefined;
+  }
+
+  const page = await rebuildIndexPage(kv, type, cursor, SELF_HEAL_PAGE);
+
+  if (page.done) {
+    // 当前类型完成，推进到下一个类型
+    const idx = RECONCILE_TYPES.indexOf(type);
+    const next = RECONCILE_TYPES[idx + 1];
+    if (next) {
+      await writeIndexState(kv, {
+        cursor: { type: next },
+      });
+      return { worked: true, done: false };
+    }
+    // 全部完成
+    await writeIndexState(kv, { lastReconcile: Date.now() });
+    return { worked: true, done: true };
+  }
+
+  // 当前类型还有下一页
+  await writeIndexState(kv, {
+    cursor: { type, cursor: page.cursor },
+  });
+  return { worked: true, done: false };
+}
+
+/**
+ * 强制立即全量重建所有类型（手动触发用，可能超出单次
+ * subrequest 限制，仅适合小库；大库请用 selfHealStep）。
+ */
+export async function forceReconcileAll(kv: KVLike): Promise<void> {
+  for (const type of RECONCILE_TYPES) {
+    await rebuildIndexAll(kv, type);
+  }
+  await writeIndexState(kv, { lastReconcile: Date.now() });
+}
+
+/** 全量重建某一类型的索引（内部翻页直到完成） */
+export async function rebuildIndexAll(
+  kv: KVLike,
+  type: FileType,
+  page = 40
+): Promise<number> {
+  let cursor: string | undefined;
+  let processed = 0;
+  do {
+    const res = await rebuildIndexPage(kv, type, cursor, page);
+    processed += res.processed;
+    cursor = res.cursor;
+  } while (cursor);
+  return processed;
+}
+
+// ==========================================
 // 网页列表查询（搜索 / 筛选 / 排序 / 分页）
 // ==========================================
 

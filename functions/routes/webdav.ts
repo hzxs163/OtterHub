@@ -6,6 +6,7 @@ import { basicAuthMiddleware } from "middleware/auth";
 import {
   readIndex,
   rebuildIndexPage,
+  selfHealStep,
   isEntryReadable,
   type WebdavIndexEntry,
 } from "@utils/webdav-index";
@@ -170,6 +171,9 @@ async function handlePropfind(c: Context) {
   const depth = parseDepth(c.req.header("Depth"));
   const segments = decodeSegments(c);
   const kv = c.env.oh_file_url;
+
+  // 响应后后台推进索引自愈，不阻塞本次请求
+  c.executionCtx.waitUntil(selfHealStep(kv).catch(() => {}));
 
   // 根目录：列出存在索引的类型目录
   if (segments.length === 0) {

@@ -8,6 +8,7 @@ import { authMiddleware } from "../../middleware/auth";
 import {
   queryIndex,
   readIndex,
+  selfHealStep,
   type WebdavIndexEntry,
 } from "@utils/webdav-index";
 import type { FileItem, ListFilesResponse } from "@shared/types";
@@ -111,6 +112,9 @@ listRoutes.get(
           limit,
           offset: cursor ? parseInt(cursor, 10) : 0,
         });
+
+        // 响应后后台推进索引自愈，不阻塞本次请求
+        c.executionCtx.waitUntil(selfHealStep(kv).catch(() => {}));
 
         return ok(c, {
           keys: result.items.map(toFileItem),
