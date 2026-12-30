@@ -44,6 +44,10 @@ actionRoutes.delete("/:key", authMiddleware, async (c) => {
   try {
     const db = DBAdapterFactory.getAdapter(env);
 
+    // 删除前读取元数据，用于传输历史展示文件名
+    const { metadata } =
+      (await env.oh_file_url.getWithMetadata<FileMetadata>(key)) || {};
+
     const { isDeleted } = await db.delete(key);
     if (!isDeleted) {
       return c.json({ success: false, message: "Failed to delete file" }, 404);
@@ -58,8 +62,8 @@ actionRoutes.delete("/:key", authMiddleware, async (c) => {
     await recordTransfer(env.oh_file_url, {
       type: TransferType.Delete,
       key,
-      fileName: key,
-      fileSize: 0,
+      fileName: metadata?.fileName || key,
+      fileSize: metadata?.fileSize || 0,
       status: TransferStatus.Success,
     });
 
