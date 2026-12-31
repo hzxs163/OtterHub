@@ -21,6 +21,28 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { DraggablePreviewBookmark } from "./DraggablePreviewBookmark";
 
+/** 解码文本：优先 UTF-8，失败回退 GBK（兼容中文 TXT） */
+function decodeText(bytes: Uint8Array): string {
+  // BOM
+  if (
+    bytes.length >= 3 &&
+    bytes[0] === 0xef &&
+    bytes[1] === 0xbb &&
+    bytes[2] === 0xbf
+  ) {
+    return new TextDecoder("utf-8").decode(bytes.slice(3));
+  }
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    try {
+      return new TextDecoder("gbk").decode(bytes);
+    } catch {
+      return new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+    }
+  }
+}
+
 export function GlobalTextReader() {
   const { audio, video, text, minimize, maximize, close } = usePreviewStore();
   const activeFile = text?.file;
@@ -53,9 +75,9 @@ export function GlobalTextReader() {
         const url = getFileUrl(activeFile.name);
         const res = await fetch(url);
         if (!res.ok) throw new Error("加载文件失败");
-        const text = await res.text();
-        setContent(text);
-        setEdited(text);
+        const buf = await res.arrayBuffer();
+        setContent(decodeText(new Uint8Array(buf)));
+        setEdited(decodeText(new Uint8Array(buf)));
       } catch (err) {
         setError(err instanceof Error ? err.message : "未知错误");
       } finally {
