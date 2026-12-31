@@ -12,7 +12,6 @@ import { FileEditDialog } from "./FileEditDialog";
 import { ShareDialog } from "../file/share-dialog";
 import { useGeneralSettingsStore } from "@/stores/general-store";
 
-
 interface FileCardGridProps {
   file: FileItem;
   actions: ReturnType<typeof useFileCardActions>;
@@ -50,7 +49,7 @@ export function FileCardGrid({ file, actions }: FileCardGridProps) {
           "group relative aspect-square rounded-xl overflow-hidden backdrop-blur-xl border transition-all cursor-pointer",
           isSelected
             ? "bg-primary/20 border-primary/50 ring-2 ring-primary/50"
-            : "bg-glass-bg border-glass-border hover:border-primary/50",
+            : "bg-glass-bg border-glass-border hover:border-primary/50"
         )}
       >
         {/* Checkbox */}
@@ -60,7 +59,7 @@ export function FileCardGrid({ file, actions }: FileCardGridProps) {
               "w-6 h-6 rounded-full border-2 flex items-center justify-center transition-all backdrop-blur-sm",
               isSelected
                 ? "bg-primary border-primary"
-                : "bg-secondary/50 border-glass-border opacity-100 md:opacity-0 md:group-hover:opacity-100",
+                : "bg-secondary/50 border-glass-border opacity-100 md:opacity-0 md:group-hover:opacity-100"
             )}
             onClick={handleSelect}
           >
@@ -89,6 +88,7 @@ export function FileCardGrid({ file, actions }: FileCardGridProps) {
             <FileContent
               fileType={fileType}
               fileKey={file.name}
+              fileName={file.metadata?.fileName || file.name}
               safeMode={safeMode}
               canPreview={!blur}
               tags={tags}
@@ -104,7 +104,13 @@ export function FileCardGrid({ file, actions }: FileCardGridProps) {
         {/* File Info Overlay */}
         <div className="absolute bottom-0 left-0 right-0 p-3 bg-linear-to-t from-black/80 via-black/60 to-transparent">
           <div className="flex items-center gap-2 mb-1">
-            <p className={cn("text-sm font-medium text-white truncate transition-all duration-300", blur && "blur-xs select-none opacity-80")} title={file.metadata?.fileName}>
+            <p
+              className={cn(
+                "text-sm font-medium text-white truncate transition-all duration-300",
+                blur && "blur-xs select-none opacity-80"
+              )}
+              title={file.metadata?.fileName}
+            >
               {file.metadata?.fileName || file.name}
             </p>
             <div className="flex gap-1 shrink-0">
@@ -115,9 +121,13 @@ export function FileCardGrid({ file, actions }: FileCardGridProps) {
           </div>
           <div className="flex items-center justify-between">
             <p className="flex items-center gap-2 text-xs text-white/50 min-w-0">
-              <span className="shrink-0">{formatFileSize(file.metadata?.fileSize || 0)}</span>
+              <span className="shrink-0">
+                {formatFileSize(file.metadata?.fileSize || 0)}
+              </span>
               <span>•</span>
-              <span className="shrink-0 truncate">{formatDate(file.metadata?.uploadedAt || 0)}</span>
+              <span className="shrink-0 truncate">
+                {formatDate(file.metadata?.uploadedAt || 0)}
+              </span>
             </p>
             {isIncompleteUpload && (
               <Button

@@ -1,6 +1,7 @@
-import { Music, Video, FileText } from "lucide-react";
+import { Music, Video } from "lucide-react";
 import { shouldBlur, shouldLoadImage, cn } from "@/lib/utils";
 import { getFileUrl } from "@/lib/api";
+import { getFileIconInfo } from "@/lib/utils/file-icon";
 import { FileTag, FileType } from "@shared/types";
 import { FileImagePreview } from "../FileImagePreview";
 import { ImageLoadMode } from "@/lib/types";
@@ -11,6 +12,7 @@ export const ICON_DISPLAY_SIZE = "h-18 w-18";
 interface FileContentProps {
   fileType: FileType;
   fileKey: string;
+  fileName?: string;
   safeMode: boolean;
   canPreview: boolean;
   tags?: FileTag[];
@@ -24,6 +26,7 @@ interface FileContentProps {
 export function FileContent({
   fileType,
   fileKey,
+  fileName,
   safeMode,
   canPreview,
   tags,
@@ -95,5 +98,7 @@ export function FileContent({
     return <Music className={`text-emerald-300 ${className}`} />;
   }
 
-  return <FileText className={`text-amber-300 ${className}`} />;
+  // 文档按扩展名显示区分图标
+  const { Icon, color } = getFileIconInfo(fileName || fileKey);
+  return <Icon className={cn(color, className)} />;
 }

@@ -6,6 +6,7 @@ import {
   FileText,
   ImageIcon,
 } from "lucide-react";
+import { getFileIconInfo } from "@/lib/utils/file-icon";
 import { Button } from "@/components/ui/button";
 import { FileTagBadge } from "@/components/FileTagBadge";
 import { FileDetailDialog } from "@/components/file-card/FileDetailDialog";
@@ -69,8 +70,12 @@ export function FileCardList({ file, actions }: FileCardListProps) {
         return <Video className="h-4 w-4 text-purple-400" />;
       case FileType.Image:
         return <ImageIcon className="h-4 w-4 text-blue-400" />;
-      default:
-        return <FileText className="h-4 w-4 text-amber-400" />;
+      default: {
+        const { Icon, color } = getFileIconInfo(
+          file.metadata?.fileName || file.name
+        );
+        return <Icon className={cn("h-4 w-4", color)} />;
+      }
     }
   };
 
