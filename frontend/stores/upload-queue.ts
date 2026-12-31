@@ -5,6 +5,7 @@ import {
   uploadChunkInit,
   uploadChunkWithProgress,
   uploadFileWithProgress,
+  uploadHiddenFile,
 } from "@/lib/api";
 import { getFileType, getMissingChunkIndices, processBatch } from "@/lib/utils";
 import { extractAudioCover } from "@/lib/utils/audio-cover";
@@ -116,11 +117,28 @@ export const useUploadQueueStore = create<UploadQueueState>()((set, get) => {
     const file = task.file;
     const totalChunks = Math.ceil(file.size / MAX_CHUNK_SIZE);
 
+    // 音频：提取内嵌封面，先单独上传为隐藏图片
+    let coverKey: string | undefined;
+    if (task.fileType === FileType.Audio) {
+      try {
+        const cover = await extractAudioCover(file);
+        if (cover) {
+          coverKey = await uploadHiddenFile(
+            cover,
+            `${task.fileName}_cover.jpg`
+          );
+        }
+      } catch {
+        coverKey = undefined;
+      }
+    }
+
     const key = await uploadChunkInit({
       fileType: task.fileType,
       fileName: task.fileName,
       fileSize: file.size,
       totalChunks,
+      coverKey,
     });
 
     updateTask(task.id, { key });

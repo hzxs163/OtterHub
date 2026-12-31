@@ -4,6 +4,7 @@ import { authMiddleware } from "../../middleware/auth";
 import { DBAdapterFactory } from "@utils/db-adapter";
 import { deleteCache, deleteFileCache } from "@utils/cache";
 import { removeFromIndex, addToIndex } from "@utils/webdav-index";
+import { getCoverKeyFromThumbUrl } from "@utils/file";
 import { recordTransfer } from "@utils/transfer-history";
 import { broadcastFilesChanged } from "@utils/sse";
 import { TransferStatus, TransferType } from "@shared/types";
@@ -52,6 +53,13 @@ actionRoutes.delete("/:key", authMiddleware, async (c) => {
     const { isDeleted, tgDeleted } = await db.delete(key);
     if (!isDeleted) {
       return c.json({ success: false, message: "Failed to delete file" }, 404);
+    }
+
+    // 连带删除内嵌封面（隐藏图片），避免孤儿文件
+    const coverKey = getCoverKeyFromThumbUrl(metadata?.thumbUrl);
+    if (coverKey) {
+      await db.delete(coverKey).catch(() => {});
+      await removeFromIndex(env.oh_file_url, coverKey).catch(() => {});
     }
 
     await removeFromIndex(env.oh_file_url, key);

@@ -2,9 +2,20 @@
 
 import { useEffect, useState } from "react";
 import { usePreviewStore } from "@/stores/preview-store";
-import { getFileDownloadUrl, getFileUrl } from "@/lib/api";
+import { getFileDownloadUrl, getFileUrl, saveFile } from "@/lib/api";
 import { downloadFile } from "@/lib/utils";
-import { Copy, CopyCheck, Download, Minus, X, FileText } from "lucide-react";
+import { useFileDataStore } from "@/stores/file";
+import {
+  Copy,
+  CopyCheck,
+  Download,
+  Minus,
+  X,
+  FileText,
+  Pencil,
+  Check,
+  Loader2,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -14,29 +25,37 @@ export function GlobalTextReader() {
   const { audio, video, text, minimize, maximize, close } = usePreviewStore();
   const activeFile = text?.file;
   const viewState = text?.viewState;
+  const fetchBucket = useFileDataStore((s) => s.fetchBucket);
 
   const [content, setContent] = useState<string>("");
+  const [edited, setEdited] = useState<string>("");
   const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [editing, setEditing] = useState(false);
 
   useEffect(() => {
     if (!activeFile) {
       setContent("");
+      setEdited("");
       setError(null);
       setCopied(false);
+      setEditing(false);
       return;
     }
 
     const fetchContent = async () => {
       setLoading(true);
       setError(null);
+      setEditing(false);
       try {
         const url = getFileUrl(activeFile.name);
         const res = await fetch(url);
         if (!res.ok) throw new Error("加载文件失败");
         const text = await res.text();
         setContent(text);
+        setEdited(text);
       } catch (err) {
         setError(err instanceof Error ? err.message : "未知错误");
       } finally {
@@ -71,6 +90,26 @@ export function GlobalTextReader() {
       });
   };
 
+  const handleSave = async () => {
+    if (!activeFile || saving) return;
+    setSaving(true);
+    try {
+      await saveFile(activeFile.name, edited);
+      toast.success("已保存");
+      setContent(edited);
+      setEditing(false);
+      // 刷新当前列表
+      const type = useFileDataStore.getState().activeType;
+      void fetchBucket(type);
+    } catch (err) {
+      toast.error(
+        `保存失败: ${err instanceof Error ? err.message : "未知错误"}`
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
   if (!activeFile) return null;
 
   return (
@@ -94,6 +133,44 @@ export function GlobalTextReader() {
               {activeFile.metadata?.fileName || "文本查看器"}
             </h3>
             <div className="flex items-center gap-2">
+              {editing ? (
+                <>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={handleSave}
+                    disabled={saving}
+                    title="保存"
+                    className="text-green-500"
+                  >
+                    {saving ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Check className="h-4 w-4" />
+                    )}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => {
+                      setEdited(content);
+                      setEditing(false);
+                    }}
+                    title="取消"
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
+                </>
+              ) : (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setEditing(true)}
+                  title="编辑"
+                >
+                  <Pencil className="h-4 w-4" />
+                </Button>
+              )}
               <Button
                 variant="ghost"
                 size="icon"
@@ -115,7 +192,7 @@ export function GlobalTextReader() {
 
           {/* Content Area */}
           <div className="flex-1 w-full overflow-hidden flex flex-col relative bg-background group">
-            {content && !loading && !error && (
+            {!editing && content && !loading && !error && (
               <div className="absolute top-4 right-6 z-10 flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
                 <Button
                   variant="outline"
@@ -142,21 +219,30 @@ export function GlobalTextReader() {
               </div>
             )}
 
-            <div className="flex-1 w-full overflow-auto p-6 scrollbar-thin scrollbar-thumb-secondary">
-              {loading ? (
-                <div className="flex h-full items-center justify-center text-muted-foreground">
-                  <span className="animate-pulse">加载中...</span>
-                </div>
-              ) : error ? (
-                <div className="flex h-full items-center justify-center text-destructive">
-                  {error}
-                </div>
-              ) : (
-                <pre className="whitespace-pre-wrap font-mono text-sm leading-relaxed max-w-none text-foreground/90">
-                  {content}
-                </pre>
-              )}
-            </div>
+            {editing ? (
+              <textarea
+                value={edited}
+                onChange={(e) => setEdited(e.target.value)}
+                className="flex-1 w-full resize-none bg-background p-6 font-mono text-sm leading-relaxed text-foreground/90 outline-none"
+                spellCheck={false}
+              />
+            ) : (
+              <div className="flex-1 w-full overflow-auto p-6 scrollbar-thin scrollbar-thumb-secondary">
+                {loading ? (
+                  <div className="flex h-full items-center justify-center text-muted-foreground">
+                    <span className="animate-pulse">加载中...</span>
+                  </div>
+                ) : error ? (
+                  <div className="flex h-full items-center justify-center text-destructive">
+                    {error}
+                  </div>
+                ) : (
+                  <pre className="whitespace-pre-wrap font-mono text-sm leading-relaxed max-w-none text-foreground/90">
+                    {content}
+                  </pre>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </div>

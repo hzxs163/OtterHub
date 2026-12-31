@@ -31,11 +31,20 @@ chunkUploadRoutes.post(
       totalChunks: z.number().int().positive(),
       tags: z.array(z.enum(FileTag)).optional(),
       customTags: z.array(z.string()).optional(),
+      // 音频内嵌封面（前端先单独上传封面得到 key）
+      coverKey: z.string().optional(),
     })
   ),
   async (c) => {
-    const { fileType, fileName, fileSize, totalChunks, tags, customTags } =
-      c.req.valid("json");
+    const {
+      fileType,
+      fileName,
+      fileSize,
+      totalChunks,
+      tags,
+      customTags,
+      coverKey,
+    } = c.req.valid("json");
 
     if (fileSize > MAX_FILE_SIZE || totalChunks > MAX_CHUNK_NUM) {
       return fail(c, "File size exceeds the limit", 400);
@@ -59,6 +68,7 @@ chunkUploadRoutes.post(
         total: totalChunks,
         uploadedIndices: [],
       },
+      thumbUrl: coverKey ? `/file/${coverKey}` : undefined,
     };
 
     const kv = c.env.oh_file_url;

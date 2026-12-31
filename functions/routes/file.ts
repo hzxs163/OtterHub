@@ -7,6 +7,7 @@ import { metaRoutes } from "./file/meta";
 import { actionRoutes } from "./file/action";
 import { analyzeRoutes } from "./file/analyze";
 import { subtitleRoutes } from "./file/subtitle";
+import { saveRoutes } from "./file/save";
 import type { Env } from "../types/hono";
 
 export const fileRoutes = new Hono<{ Bindings: Env }>();
@@ -19,3 +20,4 @@ fileRoutes.route("/", metaRoutes);
 fileRoutes.route("/", actionRoutes);
 fileRoutes.route("/", analyzeRoutes);
 fileRoutes.route("/", subtitleRoutes);
+fileRoutes.route("/", saveRoutes);

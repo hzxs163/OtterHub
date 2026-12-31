@@ -90,6 +90,7 @@ export interface ChunkUploadInitPayload {
   totalChunks: number;
   tags?: UploadTagsInput;
   customTags?: string[];
+  coverKey?: string;
 }
 
 export interface UrlUploadPayload {

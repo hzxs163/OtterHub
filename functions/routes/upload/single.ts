@@ -27,6 +27,8 @@ singleUploadRoutes.post("/", async (c) => {
     const fileName = uploadFile.name.substring(0, MAX_FILENAME_LENGTH);
     const fileSize = uploadFile.size;
     const isNsfw = formData.get("nsfw") === "true";
+    // 隐藏条目（如音频内嵌封面）：不进文件列表索引
+    const isHidden = formData.get("hidden") === "true";
     const rawTags = formData.get("tags");
     const tags =
       typeof rawTags === "string" ? parseUploadTags(rawTags) : undefined;
@@ -43,6 +45,7 @@ singleUploadRoutes.post("/", async (c) => {
       tags: normalizeUploadTags(tags, { forceNsfw: isNsfw, customTags }).tags,
       customTags: normalizeUploadTags(tags, { forceNsfw: isNsfw, customTags })
         .customTags,
+      hidden: isHidden || undefined,
     };
 
     // 音频内嵌封面：前端提取后作为 cover 一并上传，
@@ -76,15 +79,20 @@ singleUploadRoutes.post("/", async (c) => {
       metadata,
       c.executionCtx.waitUntil.bind(c.executionCtx)
     );
-    await addToIndex(c.env.oh_file_url, key, metadata);
-    await recordTransfer(c.env.oh_file_url, {
-      type: TransferType.Upload,
-      key,
-      fileName: metadata.fileName,
-      fileSize: metadata.fileSize,
-      status: TransferStatus.Success,
-    });
-    broadcastFilesChanged(undefined, "upload");
+
+    // 隐藏条目不进索引、不广播、不记传输历史
+    if (!isHidden) {
+      await addToIndex(c.env.oh_file_url, key, metadata);
+      await recordTransfer(c.env.oh_file_url, {
+        type: TransferType.Upload,
+        key,
+        fileName: metadata.fileName,
+        fileSize: metadata.fileSize,
+        status: TransferStatus.Success,
+      });
+      broadcastFilesChanged(undefined, "upload");
+    }
+
     return ok(c, key);
   } catch (error: any) {
     console.error("Upload error:", error);

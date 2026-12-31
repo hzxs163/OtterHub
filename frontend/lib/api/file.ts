@@ -347,3 +347,37 @@ export async function hasSubtitle(key: string): Promise<boolean> {
 export async function clearCache(): Promise<number> {
   return unwrap<number>(client.cache.clear.$post());
 }
+
+/**
+ *保存在线编辑的文本内容，返回新文件 key。
+ */
+export async function saveFile(key: string, content: string): Promise<string> {
+  const res = await fetch(`${API_URL}/file/${encodeURIComponent(key)}/save`, {
+    method: "POST",
+    body: content,
+    headers: { "Content-Type": "text/plain; charset=utf-8" },
+    credentials: "include",
+  });
+  const data = await unwrap<{ key: string }>(res);
+  return data.key;
+}
+
+/**
+ * 上传隐藏文件（如音频内嵌封面），不进文件列表。
+ * 返回文件 key。
+ */
+export async function uploadHiddenFile(
+  file: Blob,
+  fileName: string
+): Promise<string> {
+  const form = new FormData();
+  form.append("file", file, fileName);
+  form.append("nsfw", "false");
+  form.append("hidden", "true");
+  const res = await fetch(`${API_URL}/upload`, {
+    method: "POST",
+    body: form,
+    credentials: "include",
+  });
+  return unwrap<string>(res);
+}

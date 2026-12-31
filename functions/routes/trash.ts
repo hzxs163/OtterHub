@@ -6,6 +6,7 @@ import { deleteCache, deleteFileCache } from "@utils/cache";
 import { addToIndex, removeFromIndex } from "@utils/webdav-index";
 import { broadcastFilesChanged } from "@utils/sse";
 import { extractKeyFromTrash } from "@utils/db-adapter/shared-utils";
+import { getCoverKeyFromThumbUrl } from "@utils/file";
 import type { Env } from "../types/hono";
 import { authMiddleware } from "../middleware/auth";
 import { fail, ok } from "@utils/response";
@@ -41,6 +42,13 @@ trashRoutes.post("/:key/move", async (c) => {
       await c.env.oh_file_url.getWithMetadata<FileMetadata>(trashKey);
     if (metadata) {
       await addToIndex(c.env.oh_file_url, trashKey, metadata);
+
+      // 内嵌封面一并移入回收站
+      const coverKey = getCoverKeyFromThumbUrl(metadata.thumbUrl);
+      if (coverKey) {
+        await db.moveToTrash(coverKey).catch(() => {});
+        await removeFromIndex(c.env.oh_file_url, coverKey).catch(() => {});
+      }
     }
 
     // 删除缓存
@@ -68,6 +76,19 @@ trashRoutes.post("/:key/restore", async (c) => {
       await c.env.oh_file_url.getWithMetadata<FileMetadata>(realKey);
     if (metadata) {
       await addToIndex(c.env.oh_file_url, realKey, metadata);
+
+      // 内嵌封面一并还原
+      const coverKey = getCoverKeyFromThumbUrl(metadata.thumbUrl);
+      if (coverKey) {
+        const coverTrashKey = `${trashPrefix}${coverKey}`;
+        await db.restoreFromTrash(coverTrashKey).catch(() => {});
+        const { metadata: coverMeta } =
+          await c.env.oh_file_url.getWithMetadata<FileMetadata>(coverKey);
+        if (coverMeta) {
+          await addToIndex(c.env.oh_file_url, coverKey, coverMeta);
+        }
+        await removeFromIndex(c.env.oh_file_url, coverTrashKey).catch(() => {});
+      }
     }
     await removeFromIndex(c.env.oh_file_url, trashKey);
     broadcastFilesChanged(undefined, "restore");

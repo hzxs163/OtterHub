@@ -12,19 +12,38 @@ export function getFileExt(fileName: string): string {
 }
 
 // 构建存储键
-export function buildKeyId(fileType: FileType, fileId: string, ext: string): string {
+export function buildKeyId(
+  fileType: FileType,
+  fileId: string,
+  ext: string
+): string {
   return `${fileType}:${fileId}.${ext}`;
 }
 
+/**
+ * 从 thumbUrl 提取「内嵌封面」对应的独立文件 key。
+ * 封面是单独上传的图片，thumbUrl 形如 /file/{coverKey}；
+ * TG 自带缩略图形如 /file/{fileId}/thumb，返回 null。
+ */
+export function getCoverKeyFromThumbUrl(thumbUrl?: string): string | null {
+  if (!thumbUrl || !thumbUrl.startsWith("/file/")) return null;
+  const path = thumbUrl.slice("/file/".length);
+  if (path.endsWith("/thumb")) return null;
+  return path || null;
+}
+
 // 从存储键提取文件ID
-export function getFileIdFromKey(key: string): { fileId: string, isChunk: boolean } {
+export function getFileIdFromKey(key: string): {
+  fileId: string;
+  isChunk: boolean;
+} {
   // 处理回收站前缀
-  const cleanKey = extractKeyFromTrash(key)
+  const cleanKey = extractKeyFromTrash(key);
 
   // img:AgACAgUAAyEGAASJIjr1AAIC5WlbsF4QGE2g_21Ln6AFzqUDj27uAAIZC2sbI3PhVp15EFHwmGQcAQADAgADbQADOAQ.png
   const [prefix, rest] = cleanKey.split(":");
-  const fileId = rest.split(".")[0];  // AgACAgUAA...DeQADOAQ
-  
+  const fileId = rest.split(".")[0]; // AgACAgUAA...DeQADOAQ
+
   // 处理分片文件ID
   if (fileId.startsWith(chunkPrefix)) {
     return { fileId: fileId.slice(chunkPrefix.length), isChunk: true };
@@ -57,7 +76,7 @@ export function getFileTypeByName(fileName: string): string {
 
 export function getFileTypeByMimeOrExt(
   mimeType: string | undefined,
-  ext: string,
+  ext: string
 ): FileType {
   return getSharedFileTypeByMimeOrExt(mimeType, ext);
 }
