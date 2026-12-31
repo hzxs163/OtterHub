@@ -1,8 +1,4 @@
-import {
-  Music,
-  Video,
-  FileText,
-} from "lucide-react";
+import { Music, Video, FileText } from "lucide-react";
 import { shouldBlur, shouldLoadImage, cn } from "@/lib/utils";
 import { getFileUrl } from "@/lib/api";
 import { FileTag, FileType } from "@shared/types";
@@ -37,7 +33,9 @@ export function FileContent({
   className,
   imgSrc,
 }: FileContentProps) {
-  const dataSaverThreshold = useGeneralSettingsStore((s) => s.dataSaverThreshold);
+  const dataSaverThreshold = useGeneralSettingsStore(
+    (s) => s.dataSaverThreshold
+  );
   const blur = shouldBlur({ safeMode, tags });
   const load = shouldLoadImage({
     fileType,
@@ -79,6 +77,21 @@ export function FileContent({
   }
 
   if (fileType === FileType.Audio) {
+    // 有内嵌封面时显示封面图，否则显示音符图标
+    if (thumbUrl) {
+      return (
+        <img
+          src={thumbUrl}
+          alt={fileKey}
+          loading="lazy"
+          decoding="async"
+          className={cn(
+            "w-full h-full object-cover transition-all duration-300",
+            blur ? "blur-xl scale-110" : "blur-0 scale-100"
+          )}
+        />
+      );
+    }
     return <Music className={`text-emerald-300 ${className}`} />;
   }
 
