@@ -69,31 +69,55 @@ async function extractId3Cover(file: Blob): Promise<Blob | null> {
       break;
     }
 
-    if (frameId === "APIC") {
+    if (frameId === "APIC" || frameId === "PIC") {
       const body = await readBytes(file, offset + 10, frameSize);
-      // APIC: text编码(1) + MIME(以0结尾) + 图片类型(1) + 描述(以0结尾) + 图片数据
+      // APIC(v2.3/4): text编码(1) + MIME(以0结尾) + 图片类型(1) + 描述(按编码结尾) + 图片数据
+      // PIC(v2.2):    text编码(1) + 图片格式(3字符) + 图片类型(1) + 描述(按编码结尾) + 图片数据
       let pos = 1;
+      const encoding = body[0];
+
       let mime = "";
-      while (pos < body.length && body[pos] !== 0) {
-        mime += String.fromCharCode(body[pos]);
-        pos++;
+      if (frameId === "APIC") {
+        while (pos < body.length && body[pos] !== 0) {
+          mime += String.fromCharCode(body[pos]);
+          pos++;
+        }
+        pos++; // 跳过 MIME 的 0
+      } else {
+        // PIC: 3 字节图片格式（如 JPG/PNG）
+        mime =
+          "image/" +
+          bytesToStr(body, pos, 3).toLowerCase().replace("jpg", "jpeg");
+        pos += 3;
       }
-      pos++; // 跳过 MIME 的 0
       pos++; // 跳过图片类型
-      // 描述（可能是 Unicode，以双 0 结尾），简化为跳到图片数据
-      while (
-        pos < body.length &&
-        !(body[pos] === 0 && pos + 1 < body.length && body[pos + 1] === 0)
-      ) {
-        pos++;
+
+      // 描述：ISO-8859-1/UTF-8 以单个 0 结尾；UTF-16 以双 0 结尾
+      if (encoding === 1 || encoding === 2) {
+        while (
+          pos < body.length &&
+          !(body[pos] === 0 && pos + 1 < body.length && body[pos + 1] === 0)
+        ) {
+          pos++;
+        }
+        pos += 2;
+      } else {
+        while (pos < body.length && body[pos] !== 0) {
+          pos++;
+        }
+        pos += 1;
       }
-      pos += 2;
 
       if (pos >= body.length) return null;
       const img = body.slice(pos);
       const type = mime || "image/jpeg";
       return new Blob(
-        [img.buffer.slice(img.byteOffset, img.byteOffset + img.byteLength)],
+        [
+          img.buffer.slice(
+            img.byteOffset,
+            img.byteOffset + img.byteLength
+          ) as ArrayBuffer,
+        ],
         { type }
       );
     }

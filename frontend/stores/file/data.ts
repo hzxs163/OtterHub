@@ -4,6 +4,7 @@ import { ListFilesRequest, ViewMode } from "@/lib/types";
 import { getFileList } from "@/lib/api";
 import { getFileTypeFromKey } from "@/lib/utils/file";
 import { useFileUIStore } from "./ui";
+import { useFileQueryStore } from "./query";
 import {
   FileItem,
   FileMetadata,
@@ -112,9 +113,12 @@ export const useFileDataStore = create<FileDataState>()(
 
         try {
           const { itemsPerPage } = useFileUIStore.getState();
+          const { sortType, sortOrder } = useFileQueryStore.getState();
           const params: ListFilesRequest = {
             fileType: type,
             limit: itemsPerPage.toString(),
+            sortType,
+            sortOrder,
           };
           if (bucket.cursor) params.cursor = bucket.cursor;
 

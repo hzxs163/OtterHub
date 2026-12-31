@@ -32,6 +32,9 @@ export type ListFilesRequest = {
   cursor?: string; // Cloudflare KV的cursor是字符串类型
   // 索引模式：后端直接返回带 metadata 的完整条目，避免逐个读取 KV
   index?: string;
+  // 服务端排序（索引模式）
+  sortType?: string;
+  sortOrder?: string;
 };
 
 export const binaryExtensions = [
