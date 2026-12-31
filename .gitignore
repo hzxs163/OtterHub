@@ -1,6 +1,8 @@
 node_modules
 data
+data2
 .wrangler
 .claude
 .trae
-.codebuddyOtterHub-v*.zip
+.codebuddy
+OtterHub-v*.zip
