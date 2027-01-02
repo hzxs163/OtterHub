@@ -59,22 +59,26 @@ export function FileCardList({ file, actions }: FileCardListProps) {
           alt=""
           loading="lazy"
           decoding="async"
-          className="h-8 w-8 rounded object-cover"
+          className="h-9 w-9 rounded object-cover"
         />
       );
     }
     switch (fileType) {
       case FileType.Audio:
-        return <Music className="h-4 w-4 text-emerald-400" />;
+        return (
+          <Music className="h-7 w-7 text-emerald-400" strokeWidth={1.75} />
+        );
       case FileType.Video:
-        return <Video className="h-4 w-4 text-purple-400" />;
+        return <Video className="h-7 w-7 text-purple-400" strokeWidth={1.75} />;
       case FileType.Image:
-        return <ImageIcon className="h-4 w-4 text-blue-400" />;
+        return (
+          <ImageIcon className="h-7 w-7 text-blue-400" strokeWidth={1.75} />
+        );
       default: {
         const { Icon, color } = getFileIconInfo(
           file.metadata?.fileName || file.name
         );
-        return <Icon className={cn("h-4 w-4", color)} />;
+        return <Icon className={cn("h-7 w-7", color)} strokeWidth={1.75} />;
       }
     }
   };
