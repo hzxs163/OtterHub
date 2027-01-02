@@ -2,9 +2,28 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { SortType, SortOrder } from "@/lib/types";
 import { useMemo } from "react";
-import { useActiveItems } from "./data";
+import { useActiveItems, useFileDataStore } from "./data";
+import { useFileUIStore } from "./ui";
 import { storeKey } from "..";
 import { FileTag } from "@shared/types";
+
+let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** 检索/筛选/排序都在服务端执行：条件变了就回到第一页重新拉取 */
+function scheduleServerRefresh(immediate = false) {
+  if (typeof window === "undefined") return;
+  const run = () => {
+    const { activeType, refreshBucket } = useFileDataStore.getState();
+    useFileUIStore.getState().setCurrentPage(0);
+    void refreshBucket(activeType, false);
+  };
+  if (refreshTimer) clearTimeout(refreshTimer);
+  if (immediate) {
+    run();
+    return;
+  }
+  refreshTimer = setTimeout(run, 350);
+}
 
 interface FileQueryState {
   searchQuery: string;
@@ -37,30 +56,50 @@ export const useFileQueryStore = create<FileQueryState>()(
       sortType: SortType.UploadedAt,
       sortOrder: SortOrder.Desc,
 
-      setSearchQuery: (query) => set({ searchQuery: query }),
+      setSearchQuery: (query) => {
+        set({ searchQuery: query });
+        scheduleServerRefresh();
+      },
 
-      setFilterLiked: (liked) => set({ filterLiked: liked }),
+      setFilterLiked: (liked) => {
+        set({ filterLiked: liked });
+        scheduleServerRefresh(true);
+      },
 
-      setFilterTags: (tags) => set({ filterTags: tags }),
-      setFilterCustomTags: (tags) => set({ filterCustomTags: tags }),
+      setFilterTags: (tags) => {
+        set({ filterTags: tags });
+        scheduleServerRefresh(true);
+      },
+      setFilterCustomTags: (tags) => {
+        set({ filterCustomTags: tags });
+        scheduleServerRefresh(true);
+      },
 
-      setFilterDateRange: (range) => set({ filterDateRange: range }),
+      setFilterDateRange: (range) => {
+        set({ filterDateRange: range });
+        scheduleServerRefresh(true);
+      },
 
       setSortType: (type) => {
         set({ sortType: type });
+        scheduleServerRefresh(true);
       },
 
       setSortOrder: (order) => {
         set({ sortOrder: order });
+        scheduleServerRefresh(true);
       },
 
-      resetFilters: () =>
+      resetFilters: () => {
         set({
           filterLiked: false,
           filterTags: [],
           filterCustomTags: [],
+          filterDateRange: {},
           searchQuery: "",
-        }),
+        });
+        scheduleServerRefresh(true);
+      },
     }),
     {
       name: storeKey.FileQuery,
@@ -99,89 +138,7 @@ export const useAvailableCustomTags = () => {
 };
 
 export const useFilteredFiles = () => {
-  const {
-    searchQuery,
-    sortType,
-    sortOrder,
-    filterLiked,
-    filterTags,
-    filterCustomTags,
-    filterDateRange,
-  } = useFileQueryStore();
   const items = useActiveItems();
-
-  return useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
-
-    const filtered = items.filter((item) => {
-      if (query) {
-        const name =
-          item.metadata?.fileName?.toLowerCase() ?? item.name.toLowerCase();
-        const matchesName =
-          name.includes(query) ||
-          (query.length >= 3 && item.name.toLowerCase().includes(query));
-        // 同时搜索图片描述与标签，保证检索能力与 metadata 增强保持一致。
-        const desc = item.metadata?.desc?.toLowerCase() ?? "";
-        const tagText = (item.metadata?.tags || []).join(" ").toLowerCase();
-        const matchesDesc =
-          query.length >= 2 &&
-          (desc.includes(query) || tagText.includes(query));
-        if (!matchesName && !matchesDesc) return false;
-      }
-      // 收藏过滤
-      if (filterLiked && !item.metadata?.liked) return false;
-
-      // 标签过滤
-      if (filterTags.length > 0) {
-        const itemTags = item.metadata?.tags || [];
-        if (!filterTags.every((tag) => itemTags.includes(tag))) return false;
-      }
-      // 自定义标签过滤
-      if (filterCustomTags.length > 0) {
-        const itemCustomTags = item.metadata?.customTags || [];
-        if (!filterCustomTags.every((tag) => itemCustomTags.includes(tag)))
-          return false;
-      }
-      // 日期筛选
-      if (filterDateRange.start || filterDateRange.end) {
-        const uploadedAt = item.metadata?.uploadedAt || 0;
-        if (filterDateRange.start && uploadedAt < filterDateRange.start)
-          return false;
-        if (filterDateRange.end && uploadedAt > filterDateRange.end)
-          return false;
-      }
-
-      return true;
-    });
-
-    return filtered.slice().sort((a, b) => {
-      let diff = 0;
-      switch (sortType) {
-        case SortType.Name: {
-          const nameA =
-            a.metadata?.fileName?.toLowerCase() ?? a.name.toLowerCase();
-          const nameB =
-            b.metadata?.fileName?.toLowerCase() ?? b.name.toLowerCase();
-          diff = nameA.localeCompare(nameB);
-          break;
-        }
-        case SortType.UploadedAt:
-          diff = (a.metadata?.uploadedAt ?? 0) - (b.metadata?.uploadedAt ?? 0);
-          break;
-        case SortType.FileSize:
-          diff = (a.metadata?.fileSize ?? 0) - (b.metadata?.fileSize ?? 0);
-          break;
-      }
-      return sortOrder === SortOrder.Asc ? diff : -diff;
-    });
-  }, [
-    items,
-    searchQuery,
-    sortType,
-    sortOrder,
-    filterLiked,
-    filterTags,
-    filterCustomTags,
-    filterDateRange,
-  ]);
+  // 搜索/筛选/排序已交给服务端（索引查询），前端不再二次过滤，避免漏掉未加载的页
+  return items;
 };

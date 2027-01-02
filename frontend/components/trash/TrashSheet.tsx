@@ -12,9 +12,10 @@ import {
 } from "@/components/ui/sheet";
 import { FileType } from "@shared/types";
 import { TrashFileCard } from "@/components/trash/TrashFileCard";
-import { deleteFile, restoreFile } from "@/lib/api";
+import { deleteFile, emptyTrash, restoreFile } from "@/lib/api";
 import { toast } from "sonner";
 import { useFileDataStore, useFileUIStore } from "@/stores/file";
+import { confirmDialog } from "@/stores/confirm-store";
 import { processBatch } from "@/lib/utils";
 
 interface TrashSheetProps {
@@ -55,7 +56,13 @@ export function TrashSheet({ open, onOpenChange }: TrashSheetProps) {
   };
 
   const handleBatchRestore = async () => {
-    if (!confirm(`确定还原选中的 ${selectedTrashKeys.length} 个文件?`)) return;
+    if (
+      !(await confirmDialog({
+        title: `确定还原选中的 ${selectedTrashKeys.length} 个文件？`,
+        confirmText: "还原",
+      }))
+    )
+      return;
 
     setIsBatchProcessing(true);
     const toastId = toast.loading(
@@ -95,9 +102,12 @@ export function TrashSheet({ open, onOpenChange }: TrashSheetProps) {
 
   const handleBatchDelete = async () => {
     if (
-      !confirm(
-        `确定永久删除选中的 ${selectedTrashKeys.length} 个文件? 此操作不可恢复！`
-      )
+      !(await confirmDialog({
+        title: `确定永久删除选中的 ${selectedTrashKeys.length} 个文件？`,
+        description: "此操作不可恢复！",
+        confirmText: "永久删除",
+        tone: "danger",
+      }))
     )
       return;
 
@@ -138,31 +148,45 @@ export function TrashSheet({ open, onOpenChange }: TrashSheetProps) {
 
   const handleEmptyTrash = async () => {
     if (isEmpty) return;
-    if (!confirm("确定清空回收站吗？所有文件将被永久删除且无法恢复！")) return;
+    if (
+      !(await confirmDialog({
+        title: "确定清空回收站吗？",
+        description: "所有文件将被永久删除且无法恢复！",
+        confirmText: "清空",
+        tone: "danger",
+      }))
+    )
+      return;
 
     setIsBatchProcessing(true);
     const toastId = toast.loading("正在清空回收站...");
 
     try {
-      // 注意：这里只删除当前已加载的 items。如果后端没有清空接口，只能这样处理。
-      // 如果 items 非常多，建议后端增加 Empty Trash 接口。
-      const itemsToDelete = [...trashBucket.items];
-
-      await processBatch(
-        itemsToDelete,
-        async (item) => {
-          await deleteFile(item.name);
-          deleteFilesLocalByType([item.name], FileType.Trash);
+      const result = await emptyTrash();
+      useFileDataStore.setState((state) => ({
+        buckets: {
+          ...state.buckets,
+          [FileType.Trash]: {
+            ...state.buckets[FileType.Trash],
+            items: [],
+            cursor: undefined,
+            hasMore: true,
+          },
         },
-        (current, total) => {
-          toast.loading(`正在删除 ${current}/${total} 个文件...`, {
-            id: toastId,
-          });
-        },
-        10
-      );
+      }));
+      clearSelection(FileType.Trash);
 
-      toast.success("回收站已清空", { id: toastId });
+      if (result.failed.length > 0) {
+        toast.error(
+          `已删除 ${result.deleted} 个，${result.failed.length} 个删除失败`,
+          { id: toastId }
+        );
+        await fetchBucket(FileType.Trash);
+      } else {
+        toast.success(`回收站已清空（共 ${result.deleted} 个）`, {
+          id: toastId,
+        });
+      }
     } catch (_error) {
       toast.error("清空回收站失败", { id: toastId });
     } finally {

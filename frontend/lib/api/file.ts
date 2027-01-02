@@ -258,6 +258,20 @@ export async function moveToTrash(key: string): Promise<boolean> {
 }
 
 /**
+ * 清空回收站（服务端按索引全量硬删除）
+ */
+export async function emptyTrash(): Promise<{
+  deleted: number;
+  failed: string[];
+}> {
+  const res = await client.trash.empty.$post();
+  if (!res.ok) {
+    throw new Error(await res.text());
+  }
+  return unwrap<{ deleted: number; failed: string[] }>(res);
+}
+
+/**
  * 从回收站恢复文件
  */
 export async function restoreFile(key: string): Promise<boolean> {

@@ -35,6 +35,13 @@ export type ListFilesRequest = {
   // 服务端排序（索引模式）
   sortType?: string;
   sortOrder?: string;
+  // 服务端检索/筛选（索引模式）
+  search?: string;
+  liked?: string;
+  tags?: string;
+  customTags?: string;
+  dateStart?: string;
+  dateEnd?: string;
 };
 
 export const binaryExtensions = [
