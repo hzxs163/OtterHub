@@ -8,6 +8,19 @@ import { fail, ok } from "@utils/response";
 
 export const authRoutes = new Hono<{ Bindings: Env }>();
 
+// 登录失败限流：同一 IP 连续失败 N 次后锁定一段时间（计数存 KV）
+const LOGIN_FAIL_LIMIT = 5;
+const LOGIN_LOCK_SECONDS = 10 * 60;
+const LOGIN_FAIL_TTL_SECONDS = 10 * 60;
+
+function getClientIp(c: any): string {
+  return (
+    c.req.header("CF-Connecting-IP") ||
+    c.req.header("X-Forwarded-For")?.split(",")[0]?.trim() ||
+    "unknown"
+  );
+}
+
 authRoutes.post(
   "/login",
   zValidator(
@@ -19,10 +32,35 @@ authRoutes.post(
   async (c) => {
     const { password } = c.req.valid("json");
     const env = c.env;
+    const kv = env.oh_file_url;
+    const ip = getClientIp(c);
+    const failKey = `login:fail:${ip}`;
+    const lockKey = `login:lock:${ip}`;
+
+    const lockedRaw = await kv.get(lockKey);
+    if (lockedRaw) {
+      const retryAfter = Number(lockedRaw) || LOGIN_LOCK_SECONDS;
+      c.header("Retry-After", String(retryAfter));
+      return fail(c, "登录失败次数过多，请稍后再试", 429);
+    }
 
     if (!password || password !== env.PASSWORD) {
+      const current = Number((await kv.get(failKey)) || 0) + 1;
+      if (current >= LOGIN_FAIL_LIMIT) {
+        await kv.put(lockKey, String(LOGIN_LOCK_SECONDS), {
+          expirationTtl: LOGIN_LOCK_SECONDS,
+        });
+        await kv.delete(failKey);
+        return fail(c, "登录失败次数过多，请稍后再试", 429);
+      }
+      await kv.put(failKey, String(current), {
+        expirationTtl: LOGIN_FAIL_TTL_SECONDS,
+      });
       return fail(c, "Unauthorized", 401);
     }
+
+    // 登录成功清空失败计数
+    await kv.delete(failKey).catch(() => {});
 
     // 未配置 JWT_SECRET 时拒绝签发，禁止回退到密码或硬编码密钥
     if (!env.JWT_SECRET) {

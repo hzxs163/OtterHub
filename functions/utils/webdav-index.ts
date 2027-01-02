@@ -44,6 +44,8 @@ export type WebdavIndexEntry = {
 export type FileIndexEntry = WebdavIndexEntry;
 
 const INDEX_PREFIX = "wd:index:";
+/** 索引变更版本号（SSE 兜底轮询用） */
+export const EVENTS_VERSION_KEY = "oh:events:version";
 
 const TYPE_BY_PREFIX: Record<string, FileType> = {
   [FileType.Image]: FileType.Image,
@@ -112,10 +114,31 @@ async function writeIndex(
   entries: WebdavIndexEntry[]
 ): Promise<void> {
   await kv.put(indexKey(type), JSON.stringify(entries));
+  // 索引版本号：SSE 只在单个 isolate 内广播，多实例时前端靠轮询它兜底
+  await kv.put(EVENTS_VERSION_KEY, `${Date.now()}:${Math.random()}`);
 }
 
 function sortEntries(entries: WebdavIndexEntry[]): WebdavIndexEntry[] {
   return [...entries].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * 索引是整份 JSON，并发「读-改-写」会互相覆盖（后写的把先写的抹掉）。
+ * 写完回读校验自己那条是否还在，不在就重试，尽量降低丢条目概率。
+ */
+const INDEX_WRITE_RETRIES = 3;
+
+async function hasEntry(
+  kv: KVLike,
+  type: FileType,
+  key: string,
+  expected: WebdavIndexEntry | null
+): Promise<boolean> {
+  const current = await readIndex(kv, type);
+  const found = current.find((e) => e.key === key);
+  if (expected === null) return !found;
+  if (!found) return false;
+  return found.name === expected.name && found.mtime === expected.mtime;
 }
 
 export async function addToIndex(
@@ -126,33 +149,38 @@ export async function addToIndex(
   const type = typeFromKey(key);
   if (!type) return;
 
-  const entries = await readIndex(kv, type);
   const entry = toEntry(key, metadata);
-  if (!entry) {
-    // 隐藏条目：确保索引里没有它
-    const filtered = entries.filter((e) => e.key !== key);
-    if (filtered.length !== entries.length) {
-      await writeIndex(kv, type, sortEntries(filtered));
+  for (let attempt = 0; attempt < INDEX_WRITE_RETRIES; attempt++) {
+    const entries = await readIndex(kv, type);
+    if (!entry) {
+      // 隐藏条目：确保索引里没有它
+      const filtered = entries.filter((e) => e.key !== key);
+      if (filtered.length !== entries.length) {
+        await writeIndex(kv, type, sortEntries(filtered));
+      }
+      return;
     }
-    return;
+    const idx = entries.findIndex((e) => e.key === key);
+    if (idx >= 0) {
+      entries[idx] = entry;
+    } else {
+      entries.push(entry);
+    }
+    await writeIndex(kv, type, sortEntries(entries));
+    if (await hasEntry(kv, type, key, entry)) return;
   }
-  const idx = entries.findIndex((e) => e.key === key);
-  if (idx >= 0) {
-    entries[idx] = entry;
-  } else {
-    entries.push(entry);
-  }
-  await writeIndex(kv, type, sortEntries(entries));
 }
 
 export async function removeFromIndex(kv: KVLike, key: string): Promise<void> {
   const type = typeFromKey(key);
   if (!type) return;
 
-  const entries = await readIndex(kv, type);
-  const next = entries.filter((e) => e.key !== key);
-  if (next.length !== entries.length) {
+  for (let attempt = 0; attempt < INDEX_WRITE_RETRIES; attempt++) {
+    const entries = await readIndex(kv, type);
+    const next = entries.filter((e) => e.key !== key);
+    if (next.length === entries.length) return;
     await writeIndex(kv, type, next);
+    if (await hasEntry(kv, type, key, null)) return;
   }
 }
 

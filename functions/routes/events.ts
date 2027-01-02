@@ -1,9 +1,17 @@
 import { Hono } from "hono";
 import { authMiddleware } from "../middleware/auth";
 import { registerSse } from "@utils/sse";
+import { EVENTS_VERSION_KEY } from "@utils/webdav-index";
+import { ok } from "@utils/response";
 import type { Env } from "../types/hono";
 
 export const eventsRoutes = new Hono<{ Bindings: Env }>();
+
+// SSE 只在单个 isolate 内广播；前端定期比对这个版本号兜底
+eventsRoutes.get("/version", authMiddleware, async (c) => {
+  const version = (await c.env.oh_file_url.get(EVENTS_VERSION_KEY)) || "0";
+  return ok(c, { version });
+});
 
 // SSE：文件变化实时推送
 eventsRoutes.get("/", authMiddleware, (c) => {

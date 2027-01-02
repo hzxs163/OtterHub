@@ -1,9 +1,9 @@
 import { Hono } from "hono";
 
-import { FileMetadata, trashPrefix } from "@shared/types";
+import { FileMetadata, FileType, trashPrefix } from "@shared/types";
 import { DBAdapterFactory } from "@utils/db-adapter";
 import { deleteCache, deleteFileCache } from "@utils/cache";
-import { addToIndex, removeFromIndex } from "@utils/webdav-index";
+import { addToIndex, removeFromIndex, readIndex } from "@utils/webdav-index";
 import { broadcastFilesChanged } from "@utils/sse";
 import { extractKeyFromTrash } from "@utils/db-adapter/shared-utils";
 import { getCoverKeyFromThumbUrl } from "@utils/file";
@@ -61,6 +61,60 @@ trashRoutes.post("/:key/move", async (c) => {
   } catch (error: any) {
     console.error("Move to trash error:", error);
     return fail(c, `Failed to move file to trash: ${error.message}`, 500);
+  }
+});
+
+// 清空回收站（含未加载到前端的条目）：按索引条目逐个硬删除
+trashRoutes.post("/empty", async (c) => {
+  const kv = c.env.oh_file_url;
+  const db = DBAdapterFactory.getAdapter(c.env);
+  try {
+    const entries = await readIndex(kv, FileType.Trash);
+    let deleted = 0;
+    const failed: string[] = [];
+
+    for (const entry of entries) {
+      try {
+        const { isDeleted } = await db.delete(entry.key);
+        if (isDeleted) {
+          await removeFromIndex(kv, entry.key);
+          deleted++;
+        } else {
+          failed.push(entry.key);
+        }
+      } catch (e) {
+        console.error("[trash/empty] delete failed:", entry.key, e);
+        failed.push(entry.key);
+      }
+    }
+
+    // 再扫一遍 KV，兜底清理漏网的回收站条目（索引漂移时）
+    let cursor: string | undefined;
+    do {
+      const res: any = await kv.list({ prefix: trashPrefix, cursor });
+      for (const k of res.keys) {
+        if (entries.some((e: any) => e.key === k.name)) continue;
+        try {
+          const { isDeleted } = await db.delete(k.name);
+          if (isDeleted) {
+            await removeFromIndex(kv, k.name);
+            deleted++;
+          } else {
+            failed.push(k.name);
+          }
+        } catch (e) {
+          console.error("[trash/empty] sweep delete failed:", k.name, e);
+          failed.push(k.name);
+        }
+      }
+      cursor = res.list_complete ? undefined : res.cursor;
+    } while (cursor);
+
+    broadcastFilesChanged(FileType.Trash, "empty");
+    return ok(c, { deleted, failed }, "Trash emptied");
+  } catch (error: any) {
+    console.error("Empty trash error:", error);
+    return fail(c, `Failed to empty trash: ${error.message}`, 500);
   }
 });
 
