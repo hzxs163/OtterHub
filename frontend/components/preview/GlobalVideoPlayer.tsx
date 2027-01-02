@@ -33,8 +33,6 @@ export function GlobalVideoPlayer() {
   const viewState = video?.viewState;
 
   const videoRef = useRef<HTMLVideoElement>(null);
-  const [subtitleUrl, setSubtitleUrl] = useState<string>();
-  const [subtitlesOn, setSubtitlesOn] = useState(false);
 
   // Pause on minimize
   useEffect(() => {
@@ -47,12 +45,13 @@ export function GlobalVideoPlayer() {
     }
   }, [viewState]);
 
-  // 检测同名字幕
-  useEffect(() => {
-    setSubtitleUrl(undefined);
-    setSubtitlesOn(false);
-    if (!activeFile) return;
+  // 检测同名字幕：字幕地址与开关都按文件名/url 对齐，
+  // 换文件时自动失效，不需要在 effect 里同步 setState
+  const [subtitleUrl, setSubtitleUrl] = useState<string>();
+  const [subtitlesOn, setSubtitlesOn] = useState(false);
 
+  useEffect(() => {
+    if (!activeFile) return;
     let cancelled = false;
     hasSubtitle(activeFile.name)
       .then((found) => {
@@ -64,6 +63,11 @@ export function GlobalVideoPlayer() {
       cancelled = true;
     };
   }, [activeFile?.name]);
+
+  const activeSubtitleUrl =
+    activeFile && subtitleUrl?.includes(`/file/${activeFile.name}/subtitle`)
+      ? subtitleUrl
+      : undefined;
 
   const castVideo = async () => {
     if (!activeFile) return;
@@ -125,7 +129,7 @@ export function GlobalVideoPlayer() {
               {activeFile.metadata?.fileName}
             </h3>
             <div className="flex gap-2 pointer-events-auto">
-              {subtitleUrl && (
+              {activeSubtitleUrl && (
                 <Button
                   variant="ghost"
                   size="icon"
@@ -180,12 +184,12 @@ export function GlobalVideoPlayer() {
               playsInline
               className="w-full h-full object-contain outline-none"
             >
-              {subtitleUrl && (
+              {activeSubtitleUrl && (
                 <track
                   kind="subtitles"
                   srcLang="zh"
                   label="字幕"
-                  src={subtitleUrl}
+                  src={activeSubtitleUrl}
                   default={subtitlesOn}
                 />
               )}
