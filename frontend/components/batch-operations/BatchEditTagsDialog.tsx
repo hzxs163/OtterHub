@@ -14,7 +14,14 @@ import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { Loader2, Tag, Info } from "lucide-react";
 import { BatchTagEditor } from "./BatchTagEditor";
-import { applyTagStates, calcOriginalTagStates, hasAnyTagChange, nextTagState, TagStateMap, processBatch } from "@/lib/utils";
+import {
+  applyTagStates,
+  calcOriginalTagStates,
+  hasAnyTagChange,
+  nextTagState,
+  TagStateMap,
+  processBatch,
+} from "@/lib/utils";
 
 interface BatchAddTagsDialogProps {
   files: FileItem[];
@@ -63,7 +70,7 @@ export function BatchEditTagsDialog({
       onOpenChange(false);
       return;
     }
-  
+
     setIsSubmitting(true);
 
     try {
@@ -76,7 +83,7 @@ export function BatchEditTagsDialog({
           const newTags = applyTagStates(
             file.metadata?.tags ?? [],
             currentStates,
-            originalStates,
+            originalStates
           );
 
           await editMetadata(file.name, { tags: newTags });
@@ -87,7 +94,8 @@ export function BatchEditTagsDialog({
           });
         },
         (current, total) => setProgress({ current, total }),
-        10,
+        // 批量改元数据会反复读改写整份索引，并发压低一些
+        3
       );
 
       toast.success(`成功更新 ${files.length} 个文件的标签`);

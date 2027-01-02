@@ -34,7 +34,7 @@ export function TrashFileCard({ file }: TrashFileCardProps) {
   const isSelected = selectedKeys[FileType.Trash]?.includes(file.name);
 
   const remainingText = useMemo(() => {
-    const exp = file.expiration;
+    const exp = file.expiration ?? file.metadata?.expiration;
     if (!exp) return "暂无";
     const ms = exp * 1000 - Date.now();
     if (ms <= 0) return "已过期";
@@ -44,7 +44,7 @@ export function TrashFileCard({ file }: TrashFileCardProps) {
     const days = Math.floor(ms / dayMs);
     const hours = Math.floor((ms % dayMs) / hourMs);
     return `剩余 ${days}天${hours}小时`;
-  }, [file.expiration]);
+  }, [file.expiration, file.metadata?.expiration]);
 
   const handleRestore = async (e: React.MouseEvent) => {
     e.stopPropagation();

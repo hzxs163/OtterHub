@@ -253,8 +253,10 @@ export const useFileDataStore = create<FileDataState>()(
         const fileType = getFileTypeFromKey(file.name);
         get().deleteFilesLocalByType([file.name], fileType);
         file.name = trashPrefix + file.name;
-        // expiration 为绝对时间戳（秒）
-        file.expiration = Math.floor(Date.now() / 1000) + TRASH_EXPIRATION_TTL;
+        // expiration 为绝对时间戳（秒），与后端的 metadata.expiration 保持一致
+        const expiration = Math.floor(Date.now() / 1000) + TRASH_EXPIRATION_TTL;
+        file.expiration = expiration;
+        if (file.metadata) file.metadata.expiration = expiration;
         get().addFileLocal(file, FileType.Trash);
       },
 
@@ -265,6 +267,8 @@ export const useFileDataStore = create<FileDataState>()(
         const originalType = getFileTypeFromKey(originalKey);
         get().deleteFilesLocalByType([file.name], FileType.Trash);
         file.name = originalKey;
+        delete file.expiration;
+        if (file.metadata) delete file.metadata.expiration;
         get().addFileLocal(file, originalType);
       },
 

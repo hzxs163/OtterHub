@@ -36,6 +36,8 @@ export type WebdavIndexEntry = {
   desc?: string;
   thumbUrl?: string;
   chunkInfo?: ChunkInfo;
+  /** 回收站过期时间（秒级时间戳），仅回收站条目有值 */
+  expiration?: number;
   /** 分片文件是否已完整可读；历史条目缺省视为可读 */
   readable?: boolean;
 };
@@ -91,6 +93,7 @@ function toEntry(key: string, metadata: FileMetadata): WebdavIndexEntry | null {
     desc: metadata.desc,
     thumbUrl: metadata.thumbUrl,
     chunkInfo: metadata.chunkInfo,
+    expiration: metadata.expiration,
     readable: isReadable(metadata),
   };
 }
@@ -141,7 +144,22 @@ async function hasEntry(
   return found.name === expected.name && found.mtime === expected.mtime;
 }
 
-export async function addToIndex(
+/**
+ * 同一 isolate 内的索引写入串行化：批量改名/打标签会并发打多个 PATCH，
+ * 整份索引的读-改-写若不串行，后写的会把先写的覆盖掉。
+ */
+let indexWriteChain: Promise<unknown> = Promise.resolve();
+
+function enqueueIndexWrite<T>(task: () => Promise<T>): Promise<T> {
+  const run = indexWriteChain.then(task, task);
+  indexWriteChain = run.then(
+    () => undefined,
+    () => undefined
+  );
+  return run;
+}
+
+async function addToIndexNow(
   kv: KVLike,
   key: string,
   metadata: FileMetadata
@@ -171,7 +189,7 @@ export async function addToIndex(
   }
 }
 
-export async function removeFromIndex(kv: KVLike, key: string): Promise<void> {
+async function removeFromIndexNow(kv: KVLike, key: string): Promise<void> {
   const type = typeFromKey(key);
   if (!type) return;
 
@@ -182,6 +200,18 @@ export async function removeFromIndex(kv: KVLike, key: string): Promise<void> {
     await writeIndex(kv, type, next);
     if (await hasEntry(kv, type, key, null)) return;
   }
+}
+
+export function addToIndex(
+  kv: KVLike,
+  key: string,
+  metadata: FileMetadata
+): Promise<void> {
+  return enqueueIndexWrite(() => addToIndexNow(kv, key, metadata));
+}
+
+export function removeFromIndex(kv: KVLike, key: string): Promise<void> {
+  return enqueueIndexWrite(() => removeFromIndexNow(kv, key));
 }
 
 /** 重建某一类型目录的索引（分页，避免超过免费版 subrequest 限制） */

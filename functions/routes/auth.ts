@@ -8,6 +8,9 @@ import { fail, ok } from "@utils/response";
 
 export const authRoutes = new Hono<{ Bindings: Env }>();
 
+// 登录 Cookie 有效期：与 JWT 的 7 天保持一致，避免每天被踢下线
+const AUTH_COOKIE_MAX_AGE = 7 * 24 * 60 * 60;
+
 // 登录失败限流：同一 IP 连续失败 N 次后锁定一段时间（计数存 KV）
 const LOGIN_FAIL_LIMIT = 5;
 const LOGIN_LOCK_SECONDS = 10 * 60;
@@ -76,7 +79,7 @@ authRoutes.post(
       "Path=/",
       "HttpOnly",
       "SameSite=Lax",
-      "Max-Age=86400",
+      `Max-Age=${AUTH_COOKIE_MAX_AGE}`,
       isSecure ? "Secure" : "",
     ]
       .filter(Boolean)

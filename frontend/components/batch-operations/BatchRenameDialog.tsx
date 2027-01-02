@@ -108,7 +108,8 @@ export function BatchRenameDialog({
           });
         },
         (current, total) => setProgress({ current, total }),
-        10,
+        // 批量改元数据会反复读改写整份索引，并发压低一些
+        3
       );
 
       toast.success(`成功重命名 ${files.length} 个文件`);
@@ -141,7 +142,10 @@ export function BatchRenameDialog({
           </DialogTitle>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="flex flex-col flex-1 overflow-hidden">
+        <form
+          onSubmit={handleSubmit}
+          className="flex flex-col flex-1 overflow-hidden"
+        >
           <div className="flex-1 overflow-y-auto px-6 py-2 space-y-6 scrollbar-thin scrollbar-thumb-glass-border">
             {/* 选中的文件数量 */}
             <div className="p-3 rounded-lg bg-secondary/30 border border-glass-border">
@@ -175,12 +179,16 @@ export function BatchRenameDialog({
                         htmlFor={m}
                         className={cn(
                           "flex items-start gap-3 p-3 rounded-lg border transition-all cursor-pointer",
-                          isSelected 
-                            ? "border-primary bg-primary/5 shadow-xs" 
+                          isSelected
+                            ? "border-primary bg-primary/5 shadow-xs"
                             : "border-glass-border hover:bg-secondary/50"
                         )}
                       >
-                        <RadioGroupItem value={m} id={m} className="mt-1 shrink-0" />
+                        <RadioGroupItem
+                          value={m}
+                          id={m}
+                          className="mt-1 shrink-0"
+                        />
                         <div className="flex-1 space-y-1">
                           <div className="font-medium text-foreground">
                             {config.label}
@@ -188,9 +196,9 @@ export function BatchRenameDialog({
                           <p className="text-xs text-foreground/60 leading-relaxed">
                             {config.description}
                           </p>
-                            <code className="text-xs px-1.5 py-0.5 rounded bg-primary/10 text-primary font-mono">
-                              {config.example}
-                            </code>
+                          <code className="text-xs px-1.5 py-0.5 rounded bg-primary/10 text-primary font-mono">
+                            {config.example}
+                          </code>
                         </div>
                       </Label>
                     );
@@ -296,4 +304,3 @@ export function BatchRenameDialog({
     </Dialog>
   );
 }
-

@@ -58,8 +58,12 @@ export abstract class BaseAdapter implements DBAdapter {
     }
 
     const trashKey = `${trashPrefix}${key}`;
+    const trashedMetadata: FileMetadata = {
+      ...item.metadata,
+      expiration: Math.floor(Date.now() / 1000) + TRASH_EXPIRATION_TTL,
+    };
     await kv.put(trashKey, item.value || "", {
-      metadata: item.metadata,
+      metadata: trashedMetadata,
       expirationTtl: TRASH_EXPIRATION_TTL,
     });
 
@@ -79,7 +83,8 @@ export abstract class BaseAdapter implements DBAdapter {
 
     const originalKey = extractKeyFromTrash(trashKey);
 
-    await kv.put(originalKey, value || "", { metadata });
+    const { expiration: _expired, ...restoredMetadata } = metadata;
+    await kv.put(originalKey, value || "", { metadata: restoredMetadata });
     await kv.delete(trashKey);
   }
 
@@ -114,7 +119,8 @@ export abstract class BaseAdapter implements DBAdapter {
     parentKey: string,
     tempChunkKey: string,
     chunkIndex: number,
-    fileName?: string
+    fileName?: string,
+    waitUntil?: (p: Promise<any>) => void
   ): Promise<void> {
     const kv = this.env[this.kvName];
 
@@ -163,7 +169,8 @@ export abstract class BaseAdapter implements DBAdapter {
         chunkId,
         chunkFile.size,
         thumbUrl,
-        messageId
+        messageId,
+        waitUntil
       );
 
       // 5. 删除临时 KV
@@ -243,7 +250,8 @@ export abstract class BaseAdapter implements DBAdapter {
       key,
       tempChunkKey,
       chunkIndex,
-      metadata.fileName
+      metadata.fileName,
+      waitUntil
     );
 
     if (waitUntil) {
@@ -308,7 +316,8 @@ export abstract class BaseAdapter implements DBAdapter {
     chunkId: string,
     chunkSize: number,
     thumbUrl?: string,
-    messageId?: number
+    messageId?: number,
+    waitUntil?: (p: Promise<any>) => void
   ): Promise<void> {
     const kv = this.env[this.kvName];
     const maxRetries = 3;
@@ -365,13 +374,17 @@ export abstract class BaseAdapter implements DBAdapter {
           metadata.chunkInfo.uploadedIndices.length === metadata.chunkInfo.total
         ) {
           await addToIndex(kv, key, metadata);
-          await recordTransfer(kv, {
-            type: TransferType.Upload,
-            key,
-            fileName: metadata.fileName,
-            fileSize: metadata.fileSize,
-            status: TransferStatus.Success,
-          });
+          await recordTransfer(
+            kv,
+            {
+              type: TransferType.Upload,
+              key,
+              fileName: metadata.fileName,
+              fileSize: metadata.fileSize,
+              status: TransferStatus.Success,
+            },
+            waitUntil
+          );
           broadcastFilesChanged(undefined, "upload");
         }
 

@@ -8,7 +8,7 @@ import {
   MAX_DESC_LENGTH,
 } from "@shared/types";
 import { authMiddleware } from "../../middleware/auth";
-import { addToIndex, removeFromIndex } from "@utils/webdav-index";
+import { addToIndex } from "@utils/webdav-index";
 import type { Env } from "../../types/hono";
 import { fail, ok } from "@utils/response";
 
@@ -46,7 +46,8 @@ metaRoutes.patch(
       await kv.put(key, value, { metadata });
 
       // 元数据变化后同步全站索引（改名/标签/描述/收藏等）
-      await removeFromIndex(kv, key);
+      // addToIndex 本身会替换同 key 条目，不再先 remove 再 add，
+      // 避免中间出现「索引里暂时没有这个文件」的窗口
       await addToIndex(kv, key, metadata);
 
       return ok(c, metadata);

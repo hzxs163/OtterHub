@@ -55,6 +55,8 @@ export type FileMetadata = {
   chatId?: string | number;
   /** 隐藏条目（如音频内嵌封面），不进文件列表索引 */
   hidden?: boolean;
+  /** 回收站过期时间（秒级时间戳），仅回收站条目有值 */
+  expiration?: number;
 };
 
 export enum FileTag {

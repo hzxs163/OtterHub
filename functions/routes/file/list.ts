@@ -27,7 +27,9 @@ const toFileItem = (entry: WebdavIndexEntry): FileItem => ({
     desc: entry.desc,
     thumbUrl: entry.thumbUrl,
     chunkInfo: entry.chunkInfo,
+    expiration: entry.expiration,
   } as FileMetadata,
+  expiration: entry.expiration,
 });
 
 listRoutes.get(
