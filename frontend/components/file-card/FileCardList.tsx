@@ -52,23 +52,17 @@ export function FileCardList({ file, actions }: FileCardListProps) {
           alt=""
           loading="lazy"
           decoding="async"
-          className="h-11 w-11 rounded object-cover"
+          className="h-8 w-8 rounded object-cover"
         />
       );
     }
     switch (fileType) {
       case FileType.Audio:
-        return (
-          <Music className="h-10 w-10 text-emerald-400" strokeWidth={1.75} />
-        );
+        return <Music className="h-4 w-4 text-emerald-400" />;
       case FileType.Video:
-        return (
-          <Video className="h-10 w-10 text-purple-400" strokeWidth={1.75} />
-        );
+        return <Video className="h-4 w-4 text-purple-400" />;
       case FileType.Image:
-        return (
-          <ImageIcon className="h-10 w-10 text-blue-400" strokeWidth={1.75} />
-        );
+        return <ImageIcon className="h-4 w-4 text-blue-400" />;
       default:
         return (
           <FileBadgeIcon fileName={file.metadata?.fileName || file.name} />
