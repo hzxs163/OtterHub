@@ -67,6 +67,7 @@ import {
   MAX_FILES_IN_BUNDLE,
 } from "@shared/types";
 import { isMobileBrowser } from "@/hooks/use-mobile";
+import { confirmDialog } from "@/stores/confirm-store";
 
 // 文件类型图标映射
 const typeIcons: Record<FileType, typeof ImageIcon> = {
@@ -340,11 +341,17 @@ export function BatchOperationsBar() {
     const statsText = selectedStats
       .map((s) => `${typeNames[s.type]}:${s.count}`)
       .join("，");
-    const confirmMsg = hasCrossTypeSelection
-      ? `确认删除这 ${totalCount} 个文件？\n（${statsText}）`
-      : `确认删除这 ${totalCount} 个文件？`;
+    const description = hasCrossTypeSelection ? statsText : undefined;
 
-    if (!confirm(confirmMsg)) return;
+    if (
+      !(await confirmDialog({
+        title: `确定删除这 ${totalCount} 个文件？`,
+        description,
+        confirmText: "删除",
+        tone: "danger",
+      }))
+    )
+      return;
 
     const toastId = toast.loading(`正在删除 ${totalCount} 个文件...`);
 
@@ -405,11 +412,19 @@ export function BatchOperationsBar() {
     const statsText = selectedStats
       .map((s) => `${typeNames[s.type]}:${s.count}`)
       .join("，");
-    const confirmMsg = hasCrossTypeSelection
-      ? `确认【彻底删除】这 ${totalCount} 个文件？此操作不可恢复！\n（${statsText}）`
-      : `确认【彻底删除】这 ${totalCount} 个文件？此操作不可恢复！`;
+    const description = hasCrossTypeSelection
+      ? `此操作不可恢复！\n${statsText}`
+      : "此操作不可恢复！";
 
-    if (!confirm(confirmMsg)) return;
+    if (
+      !(await confirmDialog({
+        title: `确定【彻底删除】这 ${totalCount} 个文件？`,
+        description,
+        confirmText: "彻底删除",
+        tone: "danger",
+      }))
+    )
+      return;
 
     const toastId = toast.loading(`正在删除 ${totalCount} 个文件...`);
 

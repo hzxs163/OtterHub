@@ -1,12 +1,13 @@
-import type React from "react"
-import type { Metadata, Viewport } from "next"
-import "./globals.css"
-import { Toaster } from "sonner"
-import { ThemeProvider } from "@/components/ui/theme-provider"
-import "react-photo-view/dist/react-photo-view.css"
+import type React from "react";
+import type { Metadata, Viewport } from "next";
+import "./globals.css";
+import { Toaster } from "sonner";
+import { ThemeProvider } from "@/components/ui/theme-provider";
+import "react-photo-view/dist/react-photo-view.css";
 import { APP_DESC_CN, APP_DESC_EN, APP_NAME } from "@/lib/ui-text";
-import { GlobalPreviewLayer } from "@/components/preview/GlobalPreviewLayer"
-import { PwaRegister } from "@/components/pwa/PwaRegister"
+import { GlobalPreviewLayer } from "@/components/preview/GlobalPreviewLayer";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { PwaRegister } from "@/components/pwa/PwaRegister";
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -14,7 +15,7 @@ export const viewport: Viewport = {
   maximumScale: 1,
   viewportFit: "cover",
   themeColor: "#00cd99",
-}
+};
 
 export const metadata: Metadata = {
   title: `${APP_NAME} - ${APP_DESC_EN}`,
@@ -42,12 +43,12 @@ export const metadata: Metadata = {
     ],
     apple: "/apple-icon.png",
   },
-}
+};
 
 export default function RootLayout({
   children,
 }: Readonly<{
-  children: React.ReactNode
+  children: React.ReactNode;
 }>) {
   return (
     <html lang="zh-CN" suppressHydrationWarning>
@@ -61,6 +62,7 @@ export default function RootLayout({
           <PwaRegister />
           {children}
           <GlobalPreviewLayer />
+          <ConfirmDialog />
           <Toaster
             position="top-center"
             richColors
@@ -76,5 +78,5 @@ export default function RootLayout({
         </ThemeProvider>
       </body>
     </html>
-  )
+  );
 }

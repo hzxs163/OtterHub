@@ -26,6 +26,7 @@ import { toast } from "sonner";
 import { shouldBlur } from "@/lib/utils";
 import { FileItem, FileType, MAX_CHUNK_SIZE } from "@shared/types";
 import { useGeneralSettingsStore } from "@/stores/general-store";
+import { confirmDialog } from "@/stores/confirm-store";
 import { usePreviewStore } from "@/stores/preview-store";
 import { isMobileBrowser } from "@/hooks/use-mobile";
 
@@ -69,8 +70,15 @@ export function useFileCardActions(file: FileItem) {
     toggleSelection(file.name, fileType);
   };
 
-  const handleDelete = () => {
-    if (!confirm(`确定删除文件 ${file.metadata?.fileName} ?`)) return;
+  const handleDelete = async () => {
+    if (
+      !(await confirmDialog({
+        title: `确定把 ${file.metadata?.fileName} 移入回收站？`,
+        confirmText: "移入回收站",
+        tone: "danger",
+      }))
+    )
+      return;
     moveToTrash(file.name).then(() => {
       moveToTrashLocal(file);
       toast.success("已移入回收站");

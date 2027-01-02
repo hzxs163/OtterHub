@@ -16,6 +16,10 @@ import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
 import { FloatingActionButton } from "@/components/FloatingActionButton";
 import { useFileEvents } from "@/hooks/use-file-events";
+import {
+  useGlobalShortcuts,
+  usePasteUpload,
+} from "@/hooks/use-global-shortcuts";
 
 export default function OtterHubPage() {
   const activeItems = useActiveItems();
@@ -23,6 +27,8 @@ export default function OtterHubPage() {
 
   // 监听服务端推送，文件变化时自动刷新列表
   useFileEvents();
+  useGlobalShortcuts();
+  usePasteUpload();
 
   const { fetchNextPage } = useFileDataStore();
   const { viewMode } = useFileUIStore();

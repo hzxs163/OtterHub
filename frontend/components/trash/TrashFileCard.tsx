@@ -11,6 +11,7 @@ import { FileContent } from "@/components/file-card";
 import { deleteFile, getTrashFileUrl, restoreFile } from "@/lib/api";
 import { toast } from "sonner";
 import { useGeneralSettingsStore } from "@/stores/general-store";
+import { confirmDialog } from "@/stores/confirm-store";
 
 interface TrashFileCardProps {
   file: FileItem;
@@ -63,7 +64,14 @@ export function TrashFileCard({ file }: TrashFileCardProps) {
 
   const handleDeletePermanently = async (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!confirm(`确定永久删除 ${file.metadata?.fileName} ? 此操作不可恢复！`))
+    if (
+      !(await confirmDialog({
+        title: `确定永久删除 ${file.metadata?.fileName} ？`,
+        description: "此操作不可恢复！",
+        confirmText: "永久删除",
+        tone: "danger",
+      }))
+    )
       return;
 
     setIsDeleting(true);

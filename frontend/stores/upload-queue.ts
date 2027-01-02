@@ -12,6 +12,7 @@ import { extractAudioCover } from "@/lib/utils/audio-cover";
 import { nsfwDetector } from "@/lib/nsfw-detector";
 import { useGeneralSettingsStore } from "./general-store";
 import { useFileDataStore } from "./file";
+import { toast } from "sonner";
 
 // 与 frontend/lib/types/const.ts 保持一致（MAX_CONCURRENCY）
 const MAX_CONCURRENCY = 3;
@@ -271,14 +272,86 @@ export const useUploadQueueStore = create<UploadQueueState>()((set, get) => {
     }
   };
 
+  /**
+   * 匿名去重：同名 + 同大小 + 内容（≤1MB 全量，更大则比首 1MB）哈希一致 → 跳过。
+   * 同名但内容不同仍允许上传（服务端会给新 key，不会覆盖）。
+   */
+  const filterDuplicates = async (files: File[]) => {
+    const buckets = useFileDataStore.getState().buckets;
+    const byName = new Map<string, Array<{ size: number; key: string }>>();
+    for (const bucket of Object.values(buckets)) {
+      for (const item of bucket.items) {
+        const n = item.metadata?.fileName;
+        if (!n) continue;
+        const list = byName.get(n) ?? [];
+        list.push({ size: item.metadata?.fileSize ?? 0, key: item.name });
+        byName.set(n, list);
+      }
+    }
+
+    const hashHex = async (buf: ArrayBuffer) => {
+      const digest = await crypto.subtle.digest("SHA-256", buf);
+      return Array.from(new Uint8Array(digest))
+        .map((b) => b.toString(16).padStart(2, "0"))
+        .join("");
+    };
+
+    const accepted: File[] = [];
+    const skipped: File[] = [];
+
+    for (const file of files) {
+      const candidates = (byName.get(file.name) ?? []).filter(
+        (c) => c.size === file.size
+      );
+      let duplicate = false;
+      if (candidates.length > 0) {
+        const probe = Math.min(file.size, 1024 * 1024);
+        const localHex = await hashHex(
+          await file.slice(0, probe).arrayBuffer()
+        );
+        for (const c of candidates) {
+          try {
+            const res = await fetch(`/file/${encodeURIComponent(c.key)}`, {
+              credentials: "include",
+              headers: { Range: `bytes=0-${probe - 1}` },
+            });
+            if (!res.ok) continue;
+            const remoteHex = await hashHex(await res.arrayBuffer());
+            if (remoteHex === localHex) {
+              duplicate = true;
+              break;
+            }
+          } catch {
+            // 比对失败按不重复处理
+          }
+        }
+      }
+      if (duplicate) skipped.push(file);
+      else accepted.push(file);
+    }
+    return { accepted, skipped };
+  };
+
   return {
     tasks: [],
     running: false,
 
     enqueue: (files: File[]) => {
-      const tasks = files.map(createTask);
-      set((state) => ({ tasks: [...state.tasks, ...tasks] }));
-      void get().run();
+      void (async () => {
+        const { accepted, skipped } = await filterDuplicates(files);
+        if (skipped.length > 0) {
+          toast.warning(
+            `跳过 ${skipped.length} 个重复文件：${skipped
+              .slice(0, 3)
+              .map((f) => f.name)
+              .join("、")}${skipped.length > 3 ? " 等" : ""}`
+          );
+        }
+        if (accepted.length === 0) return;
+        const tasks = accepted.map(createTask);
+        set((state) => ({ tasks: [...state.tasks, ...tasks] }));
+        void get().run();
+      })();
     },
 
     removeTask: (id) => {

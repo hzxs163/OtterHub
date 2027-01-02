@@ -36,6 +36,7 @@ export function Header() {
               <div className="relative flex-1">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-foreground/40" />
                 <Input
+                  data-search-input="true"
                   autoFocus
                   placeholder="搜索文件..."
                   value={searchQuery}
@@ -68,7 +69,13 @@ export function Header() {
             <div className="flex w-full items-center justify-between animate-in fade-in duration-300">
               <div className="flex items-center gap-2.5">
                 <div className="h-9 w-9 overflow-hidden rounded-xl shadow-lg shadow-primary/20">
-                  <Image src="/icons/pwa-192.png" alt={APP_NAME} width={36} height={36} className="w-full h-full object-cover" />
+                  <Image
+                    src="/icons/pwa-192.png"
+                    alt={APP_NAME}
+                    width={36}
+                    height={36}
+                    className="w-full h-full object-cover"
+                  />
                 </div>
                 <span className="text-lg font-bold tracking-tight text-foreground">
                   {APP_NAME}
@@ -163,7 +170,13 @@ export function Header() {
           onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
         >
           <div className="h-11 w-11 overflow-hidden rounded-2xl shadow-xl shadow-primary/20 transition-transform group-hover:scale-110">
-            <Image src="/icons/pwa-192.png" alt={APP_NAME} width={44} height={44} className="w-full h-full object-cover" />
+            <Image
+              src="/icons/pwa-192.png"
+              alt={APP_NAME}
+              width={44}
+              height={44}
+              className="w-full h-full object-cover"
+            />
           </div>
           <div className="hidden lg:block">
             <h1 className="text-xl font-black tracking-tighter text-foreground leading-none">
@@ -182,6 +195,7 @@ export function Header() {
           <div className="relative group hidden lg:block">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-foreground/30 group-focus-within:text-primary transition-colors" />
             <Input
+              data-search-input="true"
               placeholder="搜索文件..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
