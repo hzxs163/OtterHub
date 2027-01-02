@@ -15,6 +15,8 @@ interface FileImagePreviewProps {
   canPreview: boolean;
   iconClassName?: string;
   className?: string;
+  /** 首屏前几张：跳过 lazy 并提高抓取优先级 */
+  eager?: boolean;
 }
 
 export function PhotoToolbar({ rotate, onRotate, scale, onScale }: any) {
@@ -56,6 +58,7 @@ export function FileImagePreview({
   shouldBlur,
   canPreview,
   iconClassName = "h-16 w-16 text-blue-300",
+  eager = false,
 }: FileImagePreviewProps) {
   const { forceLoadFiles, addForceLoadFile } = useFileUIStore();
   const isLoaded = shouldLoad || forceLoadFiles.includes(fileKey);
@@ -64,7 +67,8 @@ export function FileImagePreview({
     <img
       src={src}
       alt={alt}
-      loading="lazy"
+      loading={eager ? "eager" : "lazy"}
+      fetchPriority={eager ? "high" : undefined}
       decoding="async"
       className={cn(
         "w-full h-full object-cover transition-all duration-300",

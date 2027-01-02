@@ -7,7 +7,12 @@ import {
   uploadFileWithProgress,
   uploadHiddenFile,
 } from "@/lib/api";
-import { getFileType, getMissingChunkIndices, processBatch } from "@/lib/utils";
+import {
+  getFileType,
+  getMissingChunkIndices,
+  processBatch,
+  sha256Hex,
+} from "@/lib/utils";
 import { extractAudioCover } from "@/lib/utils/audio-cover";
 import { nsfwDetector } from "@/lib/nsfw-detector";
 import { useGeneralSettingsStore } from "./general-store";
@@ -134,12 +139,17 @@ export const useUploadQueueStore = create<UploadQueueState>()((set, get) => {
       }
     }
 
+    const firstChunkHash = await sha256Hex(
+      file.slice(0, Math.min(file.size, MAX_CHUNK_SIZE))
+    ).catch(() => undefined);
+
     const key = await uploadChunkInit({
       fileType: task.fileType,
       fileName: task.fileName,
       fileSize: file.size,
       totalChunks,
       coverKey,
+      firstChunkHash,
     });
 
     updateTask(task.id, { key });

@@ -239,6 +239,19 @@ export abstract class BaseAdapter implements DBAdapter {
       return { chunkIndex };
     }
 
+    // 首片哈希校验：初始化时带了 firstChunkHash，续传上传第 0 片时必须对得上
+    const expectedFirstHash = metadata.chunkInfo.firstChunkHash;
+    if (chunkIndex === 0 && expectedFirstHash) {
+      const buf = await chunkFile.arrayBuffer();
+      const digest = await crypto.subtle.digest("SHA-256", buf);
+      const actualHash = Array.from(new Uint8Array(digest))
+        .map((b) => b.toString(16).padStart(2, "0"))
+        .join("");
+      if (actualHash !== expectedFirstHash) {
+        throw new Error("首片内容与初始化时不一致，请重新上传");
+      }
+    }
+
     // 3. 将分片内容暂存到临时 KV（带过期时间）
     const tempChunkKey = this.getTempChunkId(key, chunkIndex);
     await kv.put(tempChunkKey, chunkFile.stream(), {

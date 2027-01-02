@@ -50,7 +50,14 @@ actionRoutes.delete("/:key", authMiddleware, async (c) => {
     const { metadata } =
       (await env.oh_file_url.getWithMetadata<FileMetadata>(key)) || {};
 
-    const { isDeleted, tgDeleted } = await db.delete(key);
+    // 分片多的大文件一次删不完（50 subrequest 上限），本次先删一部分，
+    // 剩余分片留在 KV，前端按 pendingChunks 继续调用同一个接口
+    const { isDeleted, tgDeleted, pendingChunks } = await db.delete(key, {
+      maxChunks: 30,
+    });
+    if (pendingChunks) {
+      return ok(c, { key, pendingChunks }, "Delete partially completed");
+    }
     if (!isDeleted) {
       return c.json({ success: false, message: "Failed to delete file" }, 404);
     }

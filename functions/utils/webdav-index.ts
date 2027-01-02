@@ -214,6 +214,39 @@ export function removeFromIndex(kv: KVLike, key: string): Promise<void> {
   return enqueueIndexWrite(() => removeFromIndexNow(kv, key));
 }
 
+/**
+ * 批量删除索引条目：一次读、一次写，避免清空回收站时逐条读改写整份索引。
+ */
+export function removeManyFromIndex(
+  kv: KVLike,
+  keys: string[]
+): Promise<number> {
+  return enqueueIndexWrite(async () => {
+    const byType = new Map<FileType, Set<string>>();
+    for (const key of keys) {
+      const type = typeFromKey(key);
+      if (!type) continue;
+      const set = byType.get(type) ?? new Set<string>();
+      set.add(key);
+      byType.set(type, set);
+    }
+    let removed = 0;
+    for (const [type, set] of byType) {
+      for (let attempt = 0; attempt < INDEX_WRITE_RETRIES; attempt++) {
+        const entries = await readIndex(kv, type);
+        const remaining = entries.filter((e) => !set.has(e.key));
+        removed = entries.length - remaining.length;
+        if (removed === 0) break;
+        await writeIndex(kv, type, remaining);
+        // 回读确认这批 key 都不在了
+        const current = await readIndex(kv, type);
+        if (!current.some((e) => set.has(e.key))) break;
+      }
+    }
+    return removed;
+  });
+}
+
 /** 重建某一类型目录的索引（分页，避免超过免费版 subrequest 限制） */
 export async function rebuildIndexPage(
   kv: KVLike,

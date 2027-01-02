@@ -21,6 +21,8 @@ interface FileContentProps {
   thumbUrl?: string;
   className?: string;
   imgSrc?: string;
+  /** 首屏前几张：跳过 lazy 并提高抓取优先级 */
+  eager?: boolean;
 }
 
 export function FileContent({
@@ -35,6 +37,7 @@ export function FileContent({
   thumbUrl,
   className,
   imgSrc,
+  eager = false,
 }: FileContentProps) {
   const dataSaverThreshold = useGeneralSettingsStore(
     (s) => s.dataSaverThreshold
@@ -56,6 +59,7 @@ export function FileContent({
         shouldLoad={load}
         shouldBlur={blur}
         canPreview={canPreview}
+        eager={eager}
       />
     );
   }
@@ -67,7 +71,8 @@ export function FileContent({
         <img
           src={thumbUrl}
           alt={fileKey}
-          loading="lazy"
+          loading={eager ? "eager" : "lazy"}
+          fetchPriority={eager ? "high" : undefined}
           decoding="async"
           className={cn(
             "w-full h-full object-cover transition-all duration-300",
@@ -86,7 +91,8 @@ export function FileContent({
         <img
           src={thumbUrl}
           alt={fileKey}
-          loading="lazy"
+          loading={eager ? "eager" : "lazy"}
+          fetchPriority={eager ? "high" : undefined}
           decoding="async"
           className={cn(
             "w-full h-full object-cover transition-all duration-300",

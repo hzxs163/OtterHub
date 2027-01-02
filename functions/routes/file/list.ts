@@ -123,7 +123,7 @@ listRoutes.get(
           list_complete: result.list_complete,
           cursor: result.cursor,
           total: result.total,
-        } as ListFilesResponse & { total: number });
+        } as ListFilesResponse);
       } catch (err) {
         console.error("[Index:list] error:", err);
         // 索引不可用时回退到普通 list

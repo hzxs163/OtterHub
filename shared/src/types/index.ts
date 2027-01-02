@@ -93,6 +93,8 @@ export interface ChunkUploadInitPayload {
   tags?: UploadTagsInput;
   customTags?: string[];
   coverKey?: string;
+  /** 首片 SHA-256（十六进制），续传时用来校验内容未被替换 */
+  firstChunkHash?: string;
 }
 
 export interface UrlUploadPayload {
@@ -108,6 +110,8 @@ export const chunkPrefix = "chunk_";
 export type ChunkInfo = {
   total: number; // 总分片数
   uploadedIndices: number[]; // 已上传的分片索引
+  /** 首个分片的 SHA-256（十六进制），续传时校验文件是否被换过 */
+  firstChunkHash?: string;
 };
 
 export type Chunk = {
@@ -129,6 +133,8 @@ export type ListFilesResponse = {
   keys: FileItem[];
   list_complete: boolean;
   cursor?: string;
+  /** 索引模式下的服务端过滤后总数（普通 list 没有） */
+  total?: number;
   cacheStatus?: string | null;
 };
 

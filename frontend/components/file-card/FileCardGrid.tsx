@@ -15,9 +15,14 @@ import { useGeneralSettingsStore } from "@/stores/general-store";
 interface FileCardGridProps {
   file: FileItem;
   actions: ReturnType<typeof useFileCardActions>;
+  eager?: boolean;
 }
 
-export function FileCardGrid({ file, actions }: FileCardGridProps) {
+export function FileCardGrid({
+  file,
+  actions,
+  eager = false,
+}: FileCardGridProps) {
   const {
     isSelected,
     fileType,
@@ -96,6 +101,7 @@ export function FileCardGrid({ file, actions }: FileCardGridProps) {
               imageLoadMode={imageLoadMode}
               thumbUrl={file.metadata?.thumbUrl || ""}
               className={ICON_DISPLAY_SIZE}
+              eager={eager}
             />
             {blur && <NsfwSign />}
           </div>

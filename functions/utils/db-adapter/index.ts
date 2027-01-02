@@ -30,8 +30,16 @@ export interface DBAdapter {
   get(key: string, req?: Request): Promise<Response>;
 
   // 删除文件
-  // TODO: 是否要在key不存在时直接返回
-  delete(key: string): Promise<{ isDeleted: boolean; tgDeleted?: boolean }>;
+  // maxChunks：单次最多删除多少个分片消息（分片多时留到下一次继续），
+  // 返回 pendingChunks 表示还没删完、可再次调用
+  delete(
+    key: string,
+    options?: { maxChunks?: number }
+  ): Promise<{
+    isDeleted: boolean;
+    tgDeleted?: boolean;
+    pendingChunks?: number;
+  }>;
 
   // 获取文件元数据（用于权限检查）
   getFileMetadataWithValue(key: string): Promise<{

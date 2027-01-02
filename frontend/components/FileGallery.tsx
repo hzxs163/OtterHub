@@ -1,6 +1,11 @@
 "use client";
 
-import { useActiveBucket, useFilteredFiles, useFileDataStore, useFileQueryStore } from "@/stores/file";
+import {
+  useActiveBucket,
+  useFilteredFiles,
+  useFileDataStore,
+  useFileQueryStore,
+} from "@/stores/file";
 import { useFileUIStore } from "@/stores/file";
 import { FileCard } from "@/components/file-card";
 import { ViewModeToggle } from "@/components/ViewModeToggle";
@@ -15,6 +20,9 @@ import { PhotoProvider } from "react-photo-view";
 import { PhotoToolbar } from "./FileImagePreview";
 import { useEffect } from "react";
 
+/** 首屏前几张图片不延迟加载，其余保持 lazy */
+const EAGER_IMAGE_COUNT = 8;
+
 function FileViewRenderer({
   viewMode,
   files,
@@ -26,8 +34,12 @@ function FileViewRenderer({
     return (
       // 100%缩放时每行5个文件
       <div className="grid gap-4 grid-cols-[repeat(auto-fill,minmax(320px,1fr))]">
-        {files.map((file) => (
-          <FileCard key={file.name} file={file} />
+        {files.map((file, index) => (
+          <FileCard
+            key={file.name}
+            file={file}
+            eager={index < EAGER_IMAGE_COUNT}
+          />
         ))}
       </div>
     );
@@ -52,11 +64,19 @@ function FileViewRenderer({
 }
 
 export function FileGallery() {
-  const { viewMode, itemsPerPage, setItemsPerPage, currentPage, setCurrentPage } = useFileUIStore();
-  const { fetchNextPage } = useFileDataStore();
-  const { searchQuery, filterLiked, filterTags, filterDateRange } = useFileQueryStore();
+  const {
+    viewMode,
+    itemsPerPage,
+    setItemsPerPage,
+    currentPage,
+    setCurrentPage,
+  } = useFileUIStore();
+  const { fetchNextPage, fetchBucket } = useFileDataStore();
+  const { searchQuery, filterLiked, filterTags, filterDateRange } =
+    useFileQueryStore();
   const files = useFilteredFiles();
   const bucket = useActiveBucket();
+  const totalItems = bucket.total ?? files.length;
 
   // 当筛选条件变化时，重置页码到第一页
   useEffect(() => {
@@ -72,10 +92,27 @@ export function FileGallery() {
   };
 
   const offset = currentPage * itemsPerPage;
+  const pageEnd = offset + itemsPerPage;
   const currentFiles =
-    viewMode === ViewMode.Masonry
-      ? files
-      : files.slice(offset, offset + itemsPerPage);
+    viewMode === ViewMode.Masonry ? files : files.slice(offset, pageEnd);
+
+  // 翻到还没加载的那一页：一次性按需拉齐到目标位置
+  const needMoreForPage = pageEnd > files.length && bucket.hasMore;
+  useEffect(() => {
+    if (viewMode === ViewMode.Masonry) return;
+    if (needMoreForPage && !bucket.loading && !bucket.error) {
+      const type = useFileDataStore.getState().activeType;
+      void fetchBucket(type, { limit: pageEnd - files.length });
+    }
+  }, [
+    needMoreForPage,
+    bucket.loading,
+    bucket.error,
+    fetchBucket,
+    viewMode,
+    pageEnd,
+    files.length,
+  ]);
 
   return (
     <PhotoProvider
@@ -84,14 +121,20 @@ export function FileGallery() {
     >
       <div className="flex items-center justify-between mb-6">
         <div className="flex items-center gap-2 text-sm text-foreground/50">
-          <span>{files.length} 个文件</span>
+          <span>{totalItems} 个文件</span>
           {bucket.hasMore && (
             <Button
               onClick={fetchNextPage}
               disabled={bucket.loading || bucket.error}
               variant="ghost"
               size="sm"
-              title={bucket.loading ? "加载中" : bucket.error ? "加载失败" : "加载更多"}
+              title={
+                bucket.loading
+                  ? "加载中"
+                  : bucket.error
+                    ? "加载失败"
+                    : "加载更多"
+              }
               className="h-8 w-8 p-0 border-primary/30 text-primary hover:bg-primary/10 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {bucket.loading ? (
@@ -115,7 +158,7 @@ export function FileGallery() {
 
       {viewMode !== ViewMode.Masonry && (
         <Pagination
-          totalItems={files.length}
+          totalItems={totalItems}
           itemsPerPage={itemsPerPage}
           currentPage={currentPage}
           hasMore={bucket.hasMore}

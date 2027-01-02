@@ -162,7 +162,11 @@ export function TrashSheet({ open, onOpenChange }: TrashSheetProps) {
     const toastId = toast.loading("正在清空回收站...");
 
     try {
-      const result = await emptyTrash();
+      const result = await emptyTrash((deleted) => {
+        toast.loading(`正在清空回收站... 已删除 ${deleted} 个`, {
+          id: toastId,
+        });
+      });
       useFileDataStore.setState((state) => ({
         buckets: {
           ...state.buckets,
@@ -171,6 +175,7 @@ export function TrashSheet({ open, onOpenChange }: TrashSheetProps) {
             items: [],
             cursor: undefined,
             hasMore: true,
+            total: 0,
           },
         },
       }));

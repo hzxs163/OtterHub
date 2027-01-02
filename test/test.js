@@ -539,4 +539,75 @@ describe("API Endpoints", function () {
       });
     });
   });
+
+  describe("POST /trash/empty", function () {
+    it("should delete all trashed files and finish with nextCursor null", async function () {
+      const uploadAndTrash = async (name) => {
+        const filePath = path.join(__dirname, "../public/otterhub-icon.svg");
+        const form = new FormData();
+        form.append("file", fs.readFileSync(filePath), {
+          filename: name,
+          contentType: "image/svg+xml",
+        });
+        const up = await fetch(`${API_URL}/upload`, {
+          method: "POST",
+          body: form.getBuffer(),
+          headers: {
+            ...form.getHeaders(),
+            Authorization: `Bearer ${API_TOKEN}`,
+          },
+        });
+        assert.equal(up.status, 200);
+        const key = (await up.json()).data;
+        const move = await fetch(`${API_URL}/trash/${key}/move`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${API_TOKEN}` },
+        });
+        assert.equal(move.status, 200);
+        return key;
+      };
+
+      const keys = await Promise.all(
+        ["empty-1.svg", "empty-2.svg", "empty-3.svg"].map(uploadAndTrash)
+      );
+
+      let cursor;
+      let totalDeleted = 0;
+      let nextCursor = "initial";
+      let rounds = 0;
+      while (nextCursor && rounds < 10) {
+        const url = cursor
+          ? `${API_URL}/trash/empty?cursor=${encodeURIComponent(cursor)}`
+          : `${API_URL}/trash/empty`;
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${API_TOKEN}` },
+        });
+        assert.equal(res.status, 200);
+        const body = await res.json();
+        assert.ok(body.success);
+        totalDeleted += body.data.deleted;
+        nextCursor = body.data.nextCursor;
+        cursor = nextCursor;
+        rounds++;
+      }
+
+      assert.equal(nextCursor, null);
+      assert.ok(totalDeleted >= 3, `deleted ${totalDeleted}`);
+
+      // 所有条目都应已删除，且回收站索引清空
+      for (const key of keys) {
+        const res = await fetch(`${API_URL}/trash/${trashPrefix}${key}`, {
+          headers: { Authorization: `Bearer ${API_TOKEN}` },
+        });
+        assert.notEqual(res.status, 200);
+      }
+      const list = await fetch(
+        `${API_URL}/file/list?fileType=trash&index=1&limit=100`,
+        { headers: { Authorization: `Bearer ${API_TOKEN}` } }
+      );
+      const body = await list.json();
+      assert.equal(body.data.total, 0);
+    });
+  });
 });

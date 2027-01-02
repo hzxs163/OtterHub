@@ -9,6 +9,7 @@ import {
   downloadFile,
   getMissingChunkIndices,
   processBatch,
+  sha256Hex,
 } from "@/lib/utils";
 import {
   getFileDownloadUrl,
@@ -216,6 +217,19 @@ export function useFileCardActions(file: FileItem) {
     ) {
       toast.error("文件不匹配");
       return;
+    }
+
+    // 文件名、大小都能对上仍可能被同名同大小的另一份文件替换，
+    // 续传前再比一次首片哈希，避免把两份文件的分片拼到一起
+    const expectedHash = file.metadata?.chunkInfo?.firstChunkHash;
+    if (expectedHash) {
+      const actualHash = await sha256Hex(
+        selectedFile.slice(0, Math.min(selectedFile.size, MAX_CHUNK_SIZE))
+      ).catch(() => undefined);
+      if (!actualHash || actualHash !== expectedHash) {
+        toast.error("文件内容与已上传的分片不一致，请选择原来的文件");
+        return;
+      }
     }
 
     setIsResuming(true);

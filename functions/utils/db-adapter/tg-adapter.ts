@@ -560,8 +560,13 @@ export class TGAdapter extends BaseAdapter {
   }
 
   async delete(
-    key: string
-  ): Promise<{ isDeleted: boolean; tgDeleted?: boolean }> {
+    key: string,
+    options?: { maxChunks?: number }
+  ): Promise<{
+    isDeleted: boolean;
+    tgDeleted?: boolean;
+    pendingChunks?: number;
+  }> {
     try {
       // 先删除 Telegram 频道里的消息，真正释放存储；
       // 失败不阻塞 KV 清理（下次删除会重试）。
@@ -580,6 +585,36 @@ export class TGAdapter extends BaseAdapter {
         } catch (e) {
           console.error(`[delete] Failed to parse chunks for ${key}:`, e);
         }
+
+        // 限量删除：一次请求的 subrequest 有上限（免费版 50），
+        // 分片多的大文件本次只删前 maxChunks 片，剩余分片写回 KV 下次继续。
+        // 尝试过的分片无论 Telegram 删除成败都从列表移除（与整文件删除一致，
+        // 失败不重试，避免单个坏消息把清理卡死）。
+        const limit = options?.maxChunks ?? chunks.length;
+        if (chunks.length > limit) {
+          const remaining: Chunk[] = [];
+          for (let i = 0; i < chunks.length; i++) {
+            if (i < limit) {
+              await deleteTelegramMessage(
+                this.env.TG_BOT_TOKEN,
+                chatId,
+                chunks[i].messageId
+              );
+            } else {
+              remaining.push(chunks[i]);
+            }
+          }
+          // 保留原有过期时间（回收站条目按 expiration 自动过期）
+          const putOptions: { metadata: any; expiration?: number } = {
+            metadata,
+          };
+          if (typeof metadata?.expiration === "number") {
+            putOptions.expiration = metadata.expiration;
+          }
+          await kv.put(key, JSON.stringify(remaining), putOptions);
+          return { isDeleted: false, pendingChunks: remaining.length };
+        }
+
         tgDeleted = true;
         for (const chunk of chunks) {
           if (

@@ -227,18 +227,24 @@ export function getTrashFileUrl(key: string): string {
 
 /**
  * 彻底删除文件
+ * 分片多的大文件服务端一次删不完，会返回 pendingChunks，这里继续调直到删完。
  */
 export async function deleteFile(key: string): Promise<boolean> {
-  const res = await client.file[":key"].$delete({
-    param: { key },
-  });
+  for (let round = 0; round < 10; round++) {
+    const res = await client.file[":key"].$delete({
+      param: { key },
+    });
 
-  if (!res.ok) {
-    return false;
+    if (!res.ok) {
+      return false;
+    }
+
+    const data = await res.json();
+    if (!data.success) return false;
+    const payload = data.data as { pendingChunks?: number } | undefined;
+    if (!payload?.pendingChunks) return true;
   }
-
-  const data = await res.json();
-  return data.success;
+  return false;
 }
 
 /**
@@ -258,17 +264,39 @@ export async function moveToTrash(key: string): Promise<boolean> {
 }
 
 /**
- * 清空回收站（服务端按索引全量硬删除）
+ * 清空回收站（服务端按索引分批硬删除）
+ * 服务端每批受 subrequest 预算限制，返回 nextCursor 时继续调，直到删完。
  */
-export async function emptyTrash(): Promise<{
+export async function emptyTrash(
+  onProgress?: (deleted: number) => void
+): Promise<{
   deleted: number;
   failed: string[];
 }> {
-  const res = await client.trash.empty.$post();
-  if (!res.ok) {
-    throw new Error(await res.text());
+  let cursor: string | undefined;
+  let deleted = 0;
+  const failed: string[] = [];
+
+  for (;;) {
+    const res = await client.trash.empty.$post({
+      query: cursor ? { cursor } : {},
+    });
+    if (!res.ok) {
+      throw new Error(await res.text());
+    }
+    const data = await unwrap<{
+      deleted: number;
+      failed: string[];
+      nextCursor?: string | null;
+    }>(res);
+    deleted += data.deleted;
+    failed.push(...data.failed);
+    onProgress?.(deleted);
+    if (!data.nextCursor) break;
+    cursor = data.nextCursor;
   }
-  return unwrap<{ deleted: number; failed: string[] }>(res);
+
+  return { deleted, failed };
 }
 
 /**

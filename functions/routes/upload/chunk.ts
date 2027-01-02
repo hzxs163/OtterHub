@@ -33,6 +33,8 @@ chunkUploadRoutes.post(
       customTags: z.array(z.string()).optional(),
       // 音频内嵌封面（前端先单独上传封面得到 key）
       coverKey: z.string().optional(),
+      // 首片 SHA-256，续传时用来校验文件未被替换
+      firstChunkHash: z.string().optional(),
     })
   ),
   async (c) => {
@@ -44,6 +46,7 @@ chunkUploadRoutes.post(
       tags,
       customTags,
       coverKey,
+      firstChunkHash,
     } = c.req.valid("json");
 
     if (fileSize > MAX_FILE_SIZE || totalChunks > MAX_CHUNK_NUM) {
@@ -67,6 +70,7 @@ chunkUploadRoutes.post(
       chunkInfo: {
         total: totalChunks,
         uploadedIndices: [],
+        ...(firstChunkHash ? { firstChunkHash } : {}),
       },
       thumbUrl: coverKey ? `/file/${coverKey}` : undefined,
     };

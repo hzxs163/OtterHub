@@ -23,7 +23,7 @@ export function MasonryGrid({
   overscanBy = 4,
 }: MasonryGridProps) {
   const [columnWidth, setColumnWidth] = useState<number>(
-    RESPONSIVE_COLUMN_WIDTHS.desktop,
+    RESPONSIVE_COLUMN_WIDTHS.desktop
   );
 
   useEffect(() => {
@@ -40,13 +40,16 @@ export function MasonryGrid({
   }, []);
 
   const renderCard = useCallback(
-    ({ data }: { data: FileItem }) => <MasonryImageCard file={data} />,
-    [],
+    ({ data, index }: { data: FileItem; index: number }) => (
+      <MasonryImageCard file={data} eager={index < 4} />
+    ),
+    []
   );
 
   // 使用文件数量作为 key 的一部分，确保列表缩短时 Masonic 能重置缓存避免崩溃
   // 同时结合第一个文件的名称，增加列表内容变化时的识别度
-  const gridKey = files.length > 0 ? `${files.length}-${files[0].name}` : "empty";
+  const gridKey =
+    files.length > 0 ? `${files.length}-${files[0].name}` : "empty";
 
   return (
     <Masonry

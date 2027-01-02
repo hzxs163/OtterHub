@@ -1,9 +1,16 @@
 import { Hono } from "hono";
+import { z } from "zod";
+import { zValidator } from "@hono/zod-validator";
 
 import { FileMetadata, FileType, trashPrefix } from "@shared/types";
 import { DBAdapterFactory } from "@utils/db-adapter";
 import { deleteCache, deleteFileCache } from "@utils/cache";
-import { addToIndex, removeFromIndex, readIndex } from "@utils/webdav-index";
+import {
+  addToIndex,
+  removeFromIndex,
+  removeManyFromIndex,
+  readIndex,
+} from "@utils/webdav-index";
 import { broadcastFilesChanged } from "@utils/sse";
 import { extractKeyFromTrash } from "@utils/db-adapter/shared-utils";
 import { getCoverKeyFromThumbUrl } from "@utils/file";
@@ -65,58 +72,156 @@ trashRoutes.post("/:key/move", async (c) => {
 });
 
 // 清空回收站（含未加载到前端的条目）：按索引条目逐个硬删除
-trashRoutes.post("/empty", async (c) => {
-  const kv = c.env.oh_file_url;
-  const db = DBAdapterFactory.getAdapter(c.env);
-  try {
-    const entries = await readIndex(kv, FileType.Trash);
-    let deleted = 0;
-    const failed: string[] = [];
+//
+// 免费版单次请求最多 50 个 subrequest：每个条目要 kv.get + kv.delete + 分片数个
+// Telegram deleteMessage。条目多时一次删完会中途挂，所以按预算分批处理，
+// 返回 nextCursor 让前端接着调，直到 done。
+// 单个大文件分片多（最多 50 片）时本次只删一部分，剩余分片写回 KV，
+// 下一批从同一个 key 继续。
+/** 单次请求可用的 subrequest 总预算（免费版硬上限 50，留 10 余量给重试与边界） */
+const EMPTY_TRASH_BUDGET = 40;
+/** 固定开销：读索引 1 + kv.list ≥1 + 批量写索引（读 1 + 写 2 + 回读 1）= 6 */
+const EMPTY_TRASH_FIXED_COST = 6;
+/** 每个条目除分片外固定要 2 次 KV（getWithMetadata + delete） */
+const ENTRY_FIXED_COST = 2;
 
-    for (const entry of entries) {
-      try {
-        const { isDeleted } = await db.delete(entry.key);
-        if (isDeleted) {
-          await removeFromIndex(kv, entry.key);
-          deleted++;
-        } else {
-          failed.push(entry.key);
-        }
-      } catch (e) {
-        console.error("[trash/empty] delete failed:", entry.key, e);
-        failed.push(entry.key);
+/**
+ * 游标语义（按 key 升序推进，不用数字偏移量：每批都会删条目，偏移量会漂）：
+ *   "<key>"  → 从 key 本身开始（上次删到一半的文件继续删）
+ *   "!<key>" → 从 key 之后开始（key 已处理完或删除失败，不再回头）
+ */
+function parseCursor(cursor: string): { afterKey: string; inclusive: boolean } {
+  if (cursor.startsWith("!")) {
+    return { afterKey: cursor.slice(1), inclusive: false };
+  }
+  return { afterKey: cursor, inclusive: true };
+}
+
+trashRoutes.post(
+  "/empty",
+  zValidator(
+    "query",
+    z.object({
+      cursor: z.string().optional(),
+    })
+  ),
+  async (c) => {
+    const kv = c.env.oh_file_url;
+    const db = DBAdapterFactory.getAdapter(c.env);
+    const { afterKey, inclusive } = parseCursor(
+      c.req.valid("query").cursor || ""
+    );
+    const inRange = (key: string) =>
+      inclusive ? key >= afterKey : key > afterKey;
+
+    try {
+      // 索引条目 + 扫一遍 KV 兜底漏网条目（索引漂移时）
+      const entriesBody = await readIndex(kv, FileType.Trash);
+      const candidates = new Map<string, { chunkInfo?: { total?: number } }>();
+      for (const e of entriesBody) {
+        if (inRange(e.key)) candidates.set(e.key, e);
       }
-    }
 
-    // 再扫一遍 KV，兜底清理漏网的回收站条目（索引漂移时）
-    let cursor: string | undefined;
-    do {
-      const res: any = await kv.list({ prefix: trashPrefix, cursor });
-      for (const k of res.keys) {
-        if (entries.some((e: any) => e.key === k.name)) continue;
+      let listCursor: string | undefined;
+      do {
+        const res: any = await kv.list({
+          prefix: trashPrefix,
+          cursor: listCursor,
+        });
+        for (const k of res.keys) {
+          if (inRange(k.name) && !candidates.has(k.name)) {
+            candidates.set(k.name, {});
+          }
+        }
+        listCursor = res.list_complete ? undefined : res.cursor;
+      } while (listCursor);
+
+      const ordered = [...candidates.keys()].sort();
+      let budget = EMPTY_TRASH_BUDGET - EMPTY_TRASH_FIXED_COST;
+      let deleted = 0;
+      const failed: string[] = [];
+      const deletedKeys: string[] = [];
+      // 游标：null=删完了；"!key"=key 已处理完，从其后继续；裸 key=删到一半，下次从它本身继续
+      let nextCursor: string | null = null;
+
+      for (let i = 0; i < ordered.length; i++) {
+        const key = ordered[i];
+        // 每个文件至少需要 ENTRY_FIXED_COST + 1；预算不够就留给下一批，至少处理一个
+        if (budget < ENTRY_FIXED_COST + 1) {
+          nextCursor = i === 0 ? key : `!${ordered[i - 1]}`;
+          break;
+        }
+        // 索引里没有 chunkInfo 的漏网条目按 1 片估，但如果删完发现还有剩余分片，
+        // 只要预算还够就在同一批里继续删同一个 key，不要拖成每轮一片
+        let budgetForFile = budget;
+        let pendingLeft = 0;
+
         try {
-          const { isDeleted } = await db.delete(k.name);
-          if (isDeleted) {
-            await removeFromIndex(kv, k.name);
-            deleted++;
-          } else {
-            failed.push(k.name);
+          for (;;) {
+            const estTotal = Math.max(
+              1,
+              candidates.get(key)?.chunkInfo?.total ?? pendingLeft
+            );
+            const chunkBudget = Math.max(1, budgetForFile - ENTRY_FIXED_COST);
+            const maxChunks = Math.min(estTotal, chunkBudget);
+            budgetForFile -= ENTRY_FIXED_COST + maxChunks;
+
+            const res = await db.delete(key, { maxChunks });
+            if (!res.pendingChunks) {
+              if (res.isDeleted) {
+                deletedKeys.push(key);
+                deleted++;
+              } else {
+                failed.push(key);
+              }
+              pendingLeft = 0;
+              break;
+            }
+            // 分片没删完：预算够就继续删同一文件，不够就留给下一批
+            pendingLeft = res.pendingChunks;
+            if (budgetForFile < ENTRY_FIXED_COST + 1) break;
           }
         } catch (e) {
-          console.error("[trash/empty] sweep delete failed:", k.name, e);
-          failed.push(k.name);
+          console.error("[trash/empty] delete failed:", key, e);
+          failed.push(key);
+          pendingLeft = 0;
+        }
+
+        budget = budgetForFile;
+
+        if (pendingLeft > 0) {
+          // 分片没删完：下一批从同一个 key 继续
+          nextCursor = key;
+          break;
+        }
+
+        // 预算用尽且后面还有条目：下一批越过这个 key
+        if (budget < ENTRY_FIXED_COST + 1 && i + 1 < ordered.length) {
+          nextCursor = `!${key}`;
+          break;
         }
       }
-      cursor = res.list_complete ? undefined : res.cursor;
-    } while (cursor);
 
-    broadcastFilesChanged(FileType.Trash, "empty");
-    return ok(c, { deleted, failed }, "Trash emptied");
-  } catch (error: any) {
-    console.error("Empty trash error:", error);
-    return fail(c, `Failed to empty trash: ${error.message}`, 500);
+      if (deletedKeys.length > 0) {
+        await removeManyFromIndex(kv, deletedKeys);
+      }
+
+      broadcastFilesChanged(
+        FileType.Trash,
+        nextCursor ? "empty-progress" : "empty"
+      );
+
+      return ok(
+        c,
+        { deleted, failed, nextCursor },
+        nextCursor ? "Trash emptied in progress" : "Trash emptied"
+      );
+    } catch (error: any) {
+      console.error("Empty trash error:", error);
+      return fail(c, `Failed to empty trash: ${error.message}`, 500);
+    }
   }
-});
+);
 
 // 从回收站还原
 trashRoutes.post("/:key/restore", async (c) => {

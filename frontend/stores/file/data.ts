@@ -20,6 +20,8 @@ type FileBucket = {
   hasMore: boolean;
   loading: boolean;
   error: boolean;
+  /** 索引模式下服务端过滤后的总数（普通列表无此值，前端回退到已加载条数） */
+  total?: number;
 };
 
 // 每个桶的请求序号：重置后旧请求返回时直接丢弃，避免乱序覆盖
@@ -121,6 +123,7 @@ const emptyBucket = (): FileBucket => ({
   hasMore: true,
   loading: false,
   error: false,
+  total: undefined,
 });
 
 export const useFileDataStore = create<FileDataState>()(
@@ -217,6 +220,7 @@ export const useFileDataStore = create<FileDataState>()(
                   hasMore: !data.list_complete,
                   loading: false,
                   error: false,
+                  total: data.total,
                 },
               },
             };
@@ -234,15 +238,20 @@ export const useFileDataStore = create<FileDataState>()(
       },
 
       addFileLocal: (file, fileType) => {
-        set((state) => ({
-          buckets: {
-            ...state.buckets,
-            [fileType]: {
-              ...state.buckets[fileType],
-              items: [...state.buckets[fileType].items, file],
+        set((state) => {
+          const bucket = state.buckets[fileType];
+          const baseTotal = bucket.total ?? bucket.items.length;
+          return {
+            buckets: {
+              ...state.buckets,
+              [fileType]: {
+                ...bucket,
+                items: [...bucket.items, file],
+                total: baseTotal + 1,
+              },
             },
-          },
-        }));
+          };
+        });
         // 有筛选条件时新文件可能不满足条件，交给服务端说了算
         if (hasActiveQuery()) {
           void get().refreshBucket(fileType, false);
@@ -277,11 +286,18 @@ export const useFileDataStore = create<FileDataState>()(
           // 1. 更新 buckets
           const newBuckets = Object.entries(state.buckets).reduce(
             (acc, [type, bucket]) => {
+              const removed = bucket.items.filter((item) =>
+                names.includes(item.name)
+              ).length;
               acc[type as FileType] = {
                 ...bucket,
                 items: bucket.items.filter(
                   (item) => !names.includes(item.name)
                 ),
+                total:
+                  bucket.total !== undefined
+                    ? Math.max(0, bucket.total - removed)
+                    : bucket.total,
               };
               return acc;
             },
@@ -307,13 +323,19 @@ export const useFileDataStore = create<FileDataState>()(
       deleteFilesLocalByType: (names: string[], type: FileType) =>
         set((state) => {
           // 1. 更新指定类型的 bucket
+          const bucket = state.buckets[type];
+          const removed = bucket.items.filter((item) =>
+            names.includes(item.name)
+          ).length;
           const newBuckets = {
             ...state.buckets,
             [type]: {
-              ...state.buckets[type],
-              items: state.buckets[type].items.filter(
-                (item) => !names.includes(item.name)
-              ),
+              ...bucket,
+              items: bucket.items.filter((item) => !names.includes(item.name)),
+              total:
+                bucket.total !== undefined
+                  ? Math.max(0, bucket.total - removed)
+                  : bucket.total,
             },
           };
 
