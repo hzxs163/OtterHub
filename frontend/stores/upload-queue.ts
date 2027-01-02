@@ -251,24 +251,44 @@ export const useUploadQueueStore = create<UploadQueueState>()((set, get) => {
     }
   };
 
+  // running 期间新入队的任务会被「收尾再检查」捞起来继续跑，
+  // 否则 enqueue 里调 run() 会直接 return，新任务一直卡在 pending
+  let rerunRequested = false;
+
   const run = async () => {
-    if (get().running) return;
+    if (get().running) {
+      rerunRequested = true;
+      return;
+    }
     set({ running: true });
 
     try {
-      const { tasks } = get();
-      const pending = tasks.filter(
-        (t) => t.status === "pending" || t.status === "failed"
-      );
+      for (;;) {
+        rerunRequested = false;
+        const pending = get().tasks.filter((t) => t.status === "pending");
+        if (pending.length === 0) {
+          if (rerunRequested) continue;
+          break;
+        }
 
-      await processBatch(
-        pending,
-        (task) => runOne(task),
-        undefined,
-        MAX_CONCURRENCY
-      );
+        await processBatch(
+          pending,
+          (task) => runOne(task),
+          undefined,
+          MAX_CONCURRENCY
+        );
+
+        // 本轮期间又有新任务入队就再跑一轮，否则退出
+        if (rerunRequested) continue;
+        const stillPending = get().tasks.some((t) => t.status === "pending");
+        if (!stillPending) break;
+      }
     } finally {
       set({ running: false });
+      // 极端情况下（finally 期间又入队）兜底再触发一次
+      if (rerunRequested && get().tasks.some((t) => t.status === "pending")) {
+        void get().run();
+      }
     }
   };
 
