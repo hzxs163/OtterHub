@@ -1,8 +1,8 @@
 import { Music, Video } from "lucide-react";
 import { shouldBlur, shouldLoadImage, cn } from "@/lib/utils";
 import { getFileUrl } from "@/lib/api";
+import { getFileIconInfo } from "@/lib/utils/file-icon";
 import { FileTag, FileType } from "@shared/types";
-import { FileBadgeIcon } from "./FileBadgeIcon";
 import { FileImagePreview } from "../FileImagePreview";
 import { ImageLoadMode } from "@/lib/types";
 import { useGeneralSettingsStore } from "@/stores/general-store";
@@ -98,6 +98,7 @@ export function FileContent({
     return <Music className={`text-emerald-300 ${className}`} />;
   }
 
-  // 文档按扩展名显示彩色徽章
-  return <FileBadgeIcon fileName={fileName || fileKey} className={className} />;
+  // 文档按扩展名显示区分图标
+  const { Icon, color } = getFileIconInfo(fileName || fileKey);
+  return <Icon className={cn(color, className)} />;
 }

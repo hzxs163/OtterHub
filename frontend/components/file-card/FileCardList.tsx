@@ -1,6 +1,13 @@
-import { Loader2, RotateCw, Music, Video, ImageIcon } from "lucide-react";
+import {
+  Loader2,
+  RotateCw,
+  Music,
+  Video,
+  FileText,
+  ImageIcon,
+} from "lucide-react";
+import { getFileIconInfo } from "@/lib/utils/file-icon";
 import { Button } from "@/components/ui/button";
-import { FileBadgeIcon } from "./FileBadgeIcon";
 import { FileTagBadge } from "@/components/FileTagBadge";
 import { FileDetailDialog } from "@/components/file-card/FileDetailDialog";
 import { FileActions } from "./FileActions";
@@ -52,25 +59,23 @@ export function FileCardList({ file, actions }: FileCardListProps) {
           alt=""
           loading="lazy"
           decoding="async"
-          className="h-10 w-10 rounded object-cover"
+          className="h-8 w-8 rounded object-cover"
         />
       );
     }
     switch (fileType) {
       case FileType.Audio:
-        return (
-          <Music className="h-9 w-9 text-emerald-400" strokeWidth={1.75} />
-        );
+        return <Music className="h-4 w-4 text-emerald-400" />;
       case FileType.Video:
-        return <Video className="h-9 w-9 text-purple-400" strokeWidth={1.75} />;
+        return <Video className="h-4 w-4 text-purple-400" />;
       case FileType.Image:
-        return (
-          <ImageIcon className="h-9 w-9 text-blue-400" strokeWidth={1.75} />
+        return <ImageIcon className="h-4 w-4 text-blue-400" />;
+      default: {
+        const { Icon, color } = getFileIconInfo(
+          file.metadata?.fileName || file.name
         );
-      default:
-        return (
-          <FileBadgeIcon fileName={file.metadata?.fileName || file.name} />
-        );
+        return <Icon className={cn("h-4 w-4", color)} />;
+      }
     }
   };
 

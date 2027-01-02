@@ -97,7 +97,7 @@ export function TrashFileCard({ file }: TrashFileCardProps) {
       onClick={handleSelect}
     >
       {/* Preview */}
-      <div className="shrink-0 w-10 h-10 rounded-lg bg-secondary/30 overflow-hidden relative flex items-center justify-center">
+      <div className="shrink-0 w-9 h-9 rounded-lg bg-secondary/30 overflow-hidden relative flex items-center justify-center">
         <FileContent
           fileType={fileType}
           fileKey={file.name}
