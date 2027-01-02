@@ -1,4 +1,4 @@
-const CACHE_NAME = "otterhub-shell-v3";
+const CACHE_NAME = "otterhub-shell-v4";
 const OFFLINE_URL = "/offline.html";
 /** 静态资源缓存条目上限，防止旧 chunk 无限堆积 */
 const STATIC_CACHE_LIMIT = 200;
