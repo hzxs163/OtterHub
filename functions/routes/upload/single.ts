@@ -83,13 +83,17 @@ singleUploadRoutes.post("/", async (c) => {
     // 隐藏条目不进索引、不广播、不记传输历史
     if (!isHidden) {
       await addToIndex(c.env.oh_file_url, key, metadata);
-      await recordTransfer(c.env.oh_file_url, {
-        type: TransferType.Upload,
-        key,
-        fileName: metadata.fileName,
-        fileSize: metadata.fileSize,
-        status: TransferStatus.Success,
-      });
+      await recordTransfer(
+        c.env.oh_file_url,
+        {
+          type: TransferType.Upload,
+          key,
+          fileName: metadata.fileName,
+          fileSize: metadata.fileSize,
+          status: TransferStatus.Success,
+        },
+        c.executionCtx.waitUntil.bind(c.executionCtx)
+      );
       broadcastFilesChanged(undefined, "upload");
     }
 

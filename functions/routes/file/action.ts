@@ -68,13 +68,17 @@ actionRoutes.delete("/:key", authMiddleware, async (c) => {
     await deleteCache(c.req.raw);
     await deleteFileCache(url.origin, key);
 
-    await recordTransfer(env.oh_file_url, {
-      type: TransferType.Delete,
-      key,
-      fileName: metadata?.fileName || key,
-      fileSize: metadata?.fileSize || 0,
-      status: TransferStatus.Success,
-    });
+    await recordTransfer(
+      env.oh_file_url,
+      {
+        type: TransferType.Delete,
+        key,
+        fileName: metadata?.fileName || key,
+        fileSize: metadata?.fileSize || 0,
+        status: TransferStatus.Success,
+      },
+      c.executionCtx.waitUntil.bind(c.executionCtx)
+    );
     broadcastFilesChanged(undefined, "delete");
 
     return ok(c, { key, tgDeleted }, "File permanently deleted");

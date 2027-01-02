@@ -30,14 +30,16 @@ downloadRoutes.get("/:key/download", async (c) => {
     headers.set("Vary", "Cookie, Authorization");
   }
 
-  c.executionCtx.waitUntil(
-    recordTransfer(c.env.oh_file_url, {
+  await recordTransfer(
+    c.env.oh_file_url,
+    {
       type: TransferType.Download,
       key,
       fileName: item.metadata.fileName,
       fileSize: item.metadata.fileSize,
       status: resp.ok ? TransferStatus.Success : TransferStatus.Failed,
-    })
+    },
+    c.executionCtx.waitUntil.bind(c.executionCtx)
   );
 
   return new Response(resp.body, {

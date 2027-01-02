@@ -94,13 +94,17 @@ urlUploadRoutes.post(
         mimeType
       );
       await addToIndex(c.env.oh_file_url, key, metadata);
-      await recordTransfer(c.env.oh_file_url, {
-        type: TransferType.Upload,
-        key,
-        fileName: metadata.fileName,
-        fileSize: metadata.fileSize,
-        status: TransferStatus.Success,
-      });
+      await recordTransfer(
+        c.env.oh_file_url,
+        {
+          type: TransferType.Upload,
+          key,
+          fileName: metadata.fileName,
+          fileSize: metadata.fileSize,
+          status: TransferStatus.Success,
+        },
+        c.executionCtx.waitUntil.bind(c.executionCtx)
+      );
       broadcastFilesChanged(undefined, "upload");
       return ok(c, { key, fileSize });
     } catch (error: any) {

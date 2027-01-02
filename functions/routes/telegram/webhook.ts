@@ -126,13 +126,17 @@ telegramWebhookRoutes.post("/webhook", async (c) => {
 
   await c.env.oh_file_url.put(key, "", { metadata });
   await addToIndex(c.env.oh_file_url, key, metadata);
-  await recordTransfer(c.env.oh_file_url, {
-    type: TransferType.Upload,
-    key,
-    fileName: media.fileName,
-    fileSize: media.fileSize,
-    status: TransferStatus.Success,
-  });
+  await recordTransfer(
+    c.env.oh_file_url,
+    {
+      type: TransferType.Upload,
+      key,
+      fileName: media.fileName,
+      fileSize: media.fileSize,
+      status: TransferStatus.Success,
+    },
+    c.executionCtx.waitUntil.bind(c.executionCtx)
+  );
   broadcastFilesChanged(media.fileType, "telegram");
 
   if (shouldNotify) {

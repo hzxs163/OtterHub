@@ -47,13 +47,17 @@ saveRoutes.post("/:key/save", authMiddleware, async (c) => {
     // 索引与历史
     await removeFromIndex(kv, key);
     await addToIndex(kv, newKey, newMetadata);
-    await recordTransfer(kv, {
-      type: TransferType.Upload,
-      key: newKey,
-      fileName: newMetadata.fileName,
-      fileSize: newMetadata.fileSize,
-      status: TransferStatus.Success,
-    });
+    await recordTransfer(
+      kv,
+      {
+        type: TransferType.Upload,
+        key: newKey,
+        fileName: newMetadata.fileName,
+        fileSize: newMetadata.fileSize,
+        status: TransferStatus.Success,
+      },
+      c.executionCtx.waitUntil.bind(c.executionCtx)
+    );
     broadcastFilesChanged(undefined, "save");
 
     return ok(c, { key: newKey }, "Saved");
